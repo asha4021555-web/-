@@ -334,7 +334,6 @@ class _PrayerPageState extends State<PrayerPage> {
   bool autoSilent=false;
   int silentBefore=2;
   int silentAfter=5;
-  bool hasNotificationPolicyAccess=false;
   double iqamaVolume=1.0;
   String? audioPath;
   String? iqamaAudioPath;
@@ -372,7 +371,6 @@ class _PrayerPageState extends State<PrayerPage> {
       final savedIqamaAudio=prefs.getString('iqama_audio_path');
       iqamaAudioPath=savedIqamaAudio!=null && File(savedIqamaAudio).existsSync() ? savedIqamaAudio : null;
     });
-    try{hasNotificationPolicyAccess=await _adhanChannel.invokeMethod<bool>('hasNotificationPolicyAccess')??false;}catch(_){}
     if (coordinates == null) {
       await _locate();
     }
@@ -617,15 +615,6 @@ class _PrayerPageState extends State<PrayerPage> {
     await prefs.setDouble('iqama_volume',iqamaVolume);
     if(mounted)setState((){});
     if(alerts)await _refresh();
-  }
-  Future<void> _requestSilentPermission() async {
-    try{
-      await _adhanChannel.invokeMethod('requestNotificationPolicyAccess');
-      final granted=await _adhanChannel.invokeMethod<bool>('hasNotificationPolicyAccess')??false;
-      if(mounted)setState(()=>hasNotificationPolicyAccess=granted);
-      if(granted&&alerts&&autoSilent)await _refresh();
-      if(mounted)_msg(granted?'تم منح صلاحية التحكم في وضع الصامت.':'افتح صفحة صلاحية عدم الإزعاج وفعّل السماح لتطبيق نور الإسلام.');
-    }catch(e){if(mounted)_msg('تعذر فتح إعداد الصلاحية: $e');}
   }
   Future<void> _chooseAdhan() async {
     final result=await FilePicker.pickFile(type:FileType.audio);
