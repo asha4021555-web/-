@@ -333,12 +333,13 @@ class _PrayerPageState extends State<PrayerPage> {
   final Map<String,TextEditingController> iqamaControllers={};
   bool autoSilent=false;
   int silentBefore=2;
-  int silentAfter=30;
+  int silentAfter=5;
   bool hasNotificationPolicyAccess=false;
   double iqamaVolume=1.0;
   String? audioPath;
   String? iqamaAudioPath;
   double adhanVolume=1.0;
+  String volumeButtonAction='lower';
   bool downloadingHaram=false;
   final AudioPlayer audioPlayer=AudioPlayer();
 
@@ -355,9 +356,10 @@ class _PrayerPageState extends State<PrayerPage> {
       for(final key in iqamaDelays.keys){iqamaDelays[key]=prefs.getInt('iqama_delay_$key')??(key=='maghrib'?5:10);iqamaControllers[key]!.text=iqamaDelays[key].toString();}
       autoSilent=prefs.getBool('prayer_auto_silent')??false;
       silentBefore=prefs.getInt('prayer_silent_before')??2;
-      silentAfter=prefs.getInt('prayer_silent_after')??30;
+      silentAfter=prefs.getInt('prayer_silent_after')??5;
       iqamaVolume=(prefs.getDouble('iqama_volume')??1.0).clamp(0.0,1.0).toDouble();
       adhanVolume=(prefs.getDouble('adhan_volume')??1.0).clamp(0.0,1.0).toDouble();
+      volumeButtonAction=prefs.getString('adhan_volume_button_action')??'lower';
       final savedAudio=prefs.getString('adhan_audio_path');
       final isOldHaramAdhan = savedAudio != null && savedAudio.endsWith('adhan_ali_ibn_ahmad_mala.mp3');
       if (isOldHaramAdhan) {
@@ -554,6 +556,15 @@ class _PrayerPageState extends State<PrayerPage> {
       try{await _refresh();_msg('تم ضبط التنبيهات للأيام السبعة القادمة.');}
       catch(e){setState(()=>alerts=false);_msg('تعذر ضبط التنبيهات: '+e.toString());}
     }else{await _notifier.cancelAll();await _adhanChannel.invokeMethod('cancelAdhan').catchError((_) {});await _adhanChannel.invokeMethod('stopPlayback').catchError((_) {});await _adhanChannel.invokeMethod('scheduleSilence',{'starts':<int>[],'restores':<int>[]}).catchError((_) {});_msg('تم إيقاف التنبيهات والأذان الجاري، وإعادة وضع الصوت السابق إن كان الصامت التلقائي مفعّلًا.');}
+  }
+  Future<void> _setVolumeButtonAction(String? value) async {
+    if(value==null)return;
+    final prefs=await SharedPreferences.getInstance();
+    await prefs.setString('adhan_volume_button_action',value);
+    await _adhanChannel.invokeMethod('setVolumeButtonAction',{'action':value}).catchError((_) {});
+    if(!mounted)return;
+    setState(()=>volumeButtonAction=value);
+    _msg(value=='stop'?'زر الصوت أثناء الأذان سيوقفه':'زر الصوت أثناء الأذان سيغيّر مستوى صوته');
   }
   Future<void> _setAdhanVolume(double value) async {
     final volume = value.clamp(0.0,1.0).toDouble();
@@ -795,12 +806,11 @@ class _PrayerPageState extends State<PrayerPage> {
             Expanded(child:SizedBox(height:48,child:TextField(controller:iqamaControllers[entry.$1],keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'أو اكتب بالدقائق',isDense:true),onSubmitted:(v){final n=int.tryParse(v);if(n!=null)_setIqamaDelay(entry.$1,n);}))),
           ])),
         const Divider(height:24),
-        SwitchListTile(contentPadding:EdgeInsets.zero,title:const Text('تحويل الهاتف إلى صامت قبل الإقامة'),subtitle:const Text('يُعاد وضع الصوت السابق تلقائيًا بعد انتهاء المدة المحددة.'),value:autoSilent,onChanged:_setAutoSilent),
+        SwitchListTile(contentPadding:EdgeInsets.zero,title:const Text('كتم الرنين والإشعارات قبل الإقامة'),subtitle:const Text('يكتم الرنين والإشعارات فقط من غير تشغيل عدم الإزعاج، ثم يرجع مستواهما تلقائيًا.'),value:autoSilent,onChanged:_setAutoSilent),
         if(autoSilent) ...[
           Row(children:[const Expanded(child:Text('الصامت قبل الإقامة')),DropdownButton<int>(value:silentBefore,items:[1,2,3,5].map((v)=>DropdownMenuItem(value:v,child:Text('$v دقيقة'))).toList(),onChanged:(v)=>v==null?null:_setSilentTiming(before:v))]),
-          Row(children:[const Expanded(child:Text('إعادة الصوت بعد الإقامة')),DropdownButton<int>(value:silentAfter,items:[15,20,30,45,60,90].map((v)=>DropdownMenuItem(value:v,child:Text('$v دقيقة'))).toList(),onChanged:(v)=>v==null?null:_setSilentTiming(after:v))]),
-          Text(hasNotificationPolicyAccess?'صلاحية وضع الصامت مفعّلة':'يلزم السماح للتطبيق بالتحكم في وضع عدم الإزعاج.' ,style:TextStyle(fontSize:12,color:hasNotificationPolicyAccess?_green:Colors.deepOrange)),
-          OutlinedButton.icon(onPressed:_requestSilentPermission,icon:const Icon(Icons.notifications_off_outlined),label:Text(hasNotificationPolicyAccess?'إدارة صلاحية الصامت':'منح صلاحية وضع الصامت')),
+          Row(children:[const Expanded(child:Text('إعادة الصوت بعد الإقامة')),DropdownButton<int>(value:silentAfter,items:({1,2,3,5,10,15,20,30,45,60,silentAfter}.toList()..sort()).map((v)=>DropdownMenuItem(value:v,child:Text('$v دقيقة'))).toList(),onChanged:(v)=>v==null?null:_setSilentTiming(after:v))]),
+          
         ],
       ]))),
       Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
@@ -811,6 +821,16 @@ class _PrayerPageState extends State<PrayerPage> {
         const SizedBox(height:8),
         Row(children:[const Expanded(child:Text('مستوى صوت الأذان')),Text('${(adhanVolume*100).round()}%',style:const TextStyle(fontWeight:FontWeight.bold,color:_green))]),
         Slider(value:adhanVolume.clamp(0.0,1.0).toDouble(),min:0,max:1,divisions:20,label:'${(adhanVolume*100).round()}%',onChanged:(value)=>setState(()=>adhanVolume=value),onChangeEnd:_setAdhanVolume),
+        DropdownButtonFormField<String>(
+          value:volumeButtonAction,
+          isExpanded:true,
+          decoration:const InputDecoration(labelText:'زر الصوت أثناء الأذان يعمل إزاي؟'),
+          items:const [
+            DropdownMenuItem(value:'lower',child:Text('تغيير مستوى صوت الأذان')),
+            DropdownMenuItem(value:'stop',child:Text('إيقاف الأذان')),
+          ],
+          onChanged:_setVolumeButtonAction,
+        ),
         OutlinedButton.icon(onPressed:_stopAdhanNow,icon:const Icon(Icons.stop_circle_outlined),label:const Text('إيقاف الأذان الآن')),
         OutlinedButton.icon(
           onPressed: downloadingHaram ? null : _downloadHaramAdhan,
