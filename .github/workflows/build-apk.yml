@@ -829,9 +829,6 @@ jobs:
                   }}
                   volumeProvider = provider
                   session.setPlaybackToRemote(provider)
-                  session.setCallback(object : MediaSession.Callback() {{
-                      override fun onAdjustVolume(direction: Int) {{ handleVolumeButton(direction) }}
-                  }})
                   session.isActive = true
                   mediaSession = session
               }}
