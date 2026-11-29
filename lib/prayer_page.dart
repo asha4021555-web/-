@@ -558,15 +558,6 @@ class _PrayerPageState extends State<PrayerPage> {
       catch(e){setState(()=>alerts=false);_msg('تعذر ضبط التنبيهات: '+e.toString());}
     }else{await _notifier.cancelAll();await _adhanChannel.invokeMethod('cancelAdhan').catchError((_) {});await _adhanChannel.invokeMethod('stopPlayback').catchError((_) {});await _adhanChannel.invokeMethod('scheduleSilence',{'starts':<int>[],'restores':<int>[]}).catchError((_) {});_msg('تم إيقاف التنبيهات والأذان الجاري، وإعادة وضع الصوت السابق إن كان الصامت التلقائي مفعّلًا.');}
   }
-  Future<void> _setVolumeButtonAction(String? value) async {
-    if(value==null)return;
-    final prefs=await SharedPreferences.getInstance();
-    await prefs.setString('adhan_volume_button_action',value);
-    await _adhanChannel.invokeMethod('setVolumeButtonAction',{'action':value}).catchError((_) {});
-    if(!mounted)return;
-    setState(()=>volumeButtonAction=value);
-    _msg(value=='stop'?'زر الصوت أثناء الأذان سيوقفه':'زر الصوت أثناء الأذان سيغيّر مستوى صوته');
-  }
   Future<void> _setAdhanVolume(double value) async {
     final volume = value.clamp(0.0,1.0).toDouble();
     final prefs=await SharedPreferences.getInstance();
