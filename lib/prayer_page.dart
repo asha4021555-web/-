@@ -805,7 +805,7 @@ class _PrayerPageState extends State<PrayerPage> {
         Row(children:[const Expanded(child:Text('مستوى صوت الأذان')),Text('${(adhanVolume*100).round()}%',style:const TextStyle(fontWeight:FontWeight.bold,color:_green))]),
         Slider(value:adhanVolume.clamp(0.0,1.0).toDouble(),min:0,max:1,divisions:20,label:'${(adhanVolume*100).round()}%',onChanged:(value)=>setState(()=>adhanVolume=value),onChangeEnd:_setAdhanVolume),
         const Text(
-          'أثناء الأذان أو الإقامة: ضغطة زر الصوت لخفض الصوت، وضغطتان متتاليتان لإيقاف التشغيل الحالي فقط.',
+          'أثناء الأذان أو الإقامة: أزرار الصوت تتحكم في صوت الأذان؛ عند خفضه إلى الصفر يتوقف الأذان الحالي فقط.',
           style:TextStyle(fontSize:13,color:Colors.black54),
         ),
         OutlinedButton.icon(onPressed:_stopAdhanNow,icon:const Icon(Icons.stop_circle_outlined),label:const Text('إيقاف الأذان الآن')),
