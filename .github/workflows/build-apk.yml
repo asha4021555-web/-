@@ -757,10 +757,11 @@ jobs:
                   if (action == context.packageName + ".SILENCE_START") {{
                       if (!prefs.getBoolean("active", false)) {{
                           val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                          val originalDndFilter = try {{ notificationManager.currentInterruptionFilter }} catch (_: Exception) {{ NotificationManager.INTERRUPTION_FILTER_ALL }}
                           prefs.edit()
                               .putInt("original_ring_volume", audio.getStreamVolume(AudioManager.STREAM_RING))
                               .putInt("original_notification_volume", audio.getStreamVolume(AudioManager.STREAM_NOTIFICATION))
-                              .putInt("original_dnd_filter", notificationManager.currentInterruptionFilter)
+                              .putInt("original_dnd_filter", originalDndFilter)
                               .apply()
                       }}
                       val restoreAt = intent.getLongExtra("restore_at", System.currentTimeMillis() + 5 * 60 * 1000L)
