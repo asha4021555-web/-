@@ -347,6 +347,9 @@ class _PrayerPageState extends State<PrayerPage> {
   Future<void> _loadSettings() async {
     final prefs=await SharedPreferences.getInstance();
     if(!mounted)return;
+    // The old default was 30 minutes after iqama, which made the phone seem stuck silent.
+    final oldSilentAfter=prefs.getInt('prayer_silent_after');
+    if(oldSilentAfter==null||oldSilentAfter==30) await prefs.setInt('prayer_silent_after',5);
     final lat=prefs.getDouble('prayer_latitude'),lon=prefs.getDouble('prayer_longitude');
     setState((){
       coordinates=lat!=null&&lon!=null?Coordinates(lat,lon):null;
