@@ -844,16 +844,13 @@ jobs:
 
               private fun handleVolumeButton(direction: Int) {{
                   if (direction < 0) {{
-                      val now = SystemClock.elapsedRealtime()
-                      if (lastVolumeDownAt != 0L && now - lastVolumeDownAt <= 1800L) {{
+                      volumePercent = (volumePercent - 10).coerceAtLeast(0)
+                      if (volumePercent == 0) {{
                           stopCurrentPlayback()
-                          lastVolumeDownAt = 0L
                           return
                       }}
-                      lastVolumeDownAt = now
-                      volumePercent = (volumePercent - 15).coerceIn(0, 100)
                   }} else if (direction > 0) {{
-                      volumePercent = (volumePercent + 10).coerceIn(0, 100)
+                      volumePercent = (volumePercent + 10).coerceAtMost(100)
                   }}
                   val level = volumePercent / 100f
                   try {{ player?.setVolume(level, level) }} catch (_: Exception) {{ }}
@@ -915,7 +912,7 @@ jobs:
                       player?.release()
                       player = MediaPlayer().apply {{
                           setAudioAttributes(AudioAttributes.Builder()
-                              .setUsage(AudioAttributes.USAGE_ALARM)
+                              .setUsage(AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY)
                               .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
                               .build())
                           setWakeMode(applicationContext, android.os.PowerManager.PARTIAL_WAKE_LOCK)
