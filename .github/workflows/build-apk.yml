@@ -623,6 +623,10 @@ jobs:
                                           val audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
                                           audio.setStreamVolume(AudioManager.STREAM_RING, modePrefs.getInt("original_ring_volume", audio.getStreamMaxVolume(AudioManager.STREAM_RING)), 0)
                                           audio.setStreamVolume(AudioManager.STREAM_NOTIFICATION, modePrefs.getInt("original_notification_volume", audio.getStreamMaxVolume(AudioManager.STREAM_NOTIFICATION)), 0)
+                                          try {{
+                                              val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                                              nm.setInterruptionFilter(modePrefs.getInt("original_dnd_filter", NotificationManager.INTERRUPTION_FILTER_ALL))
+                                          }} catch (_: Exception) {{ }}
                                           modePrefs.edit().putBoolean("active", false).remove("restore_at").apply()
                                       }}
                                       for (id in 4500..4569) {{ val old = PendingIntent.getBroadcast(this, id, Intent(this, PrayerModeReceiver::class.java).setAction(packageName + ".SILENCE_START"), PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE); if (old != null) manager.cancel(old) }}
@@ -635,6 +639,10 @@ jobs:
                                               val audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
                                               audio.setStreamVolume(AudioManager.STREAM_RING, prefs.getInt("original_ring_volume", audio.getStreamMaxVolume(AudioManager.STREAM_RING)), 0)
                                               audio.setStreamVolume(AudioManager.STREAM_NOTIFICATION, prefs.getInt("original_notification_volume", audio.getStreamMaxVolume(AudioManager.STREAM_NOTIFICATION)), 0)
+                                              try {{
+                                                  val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                                                  nm.setInterruptionFilter(prefs.getInt("original_dnd_filter", NotificationManager.INTERRUPTION_FILTER_ALL))
+                                              }} catch (_: Exception) {{ }}
                                               prefs.edit().putBoolean("active", false).remove("restore_at").apply()
                                           }}
                                       }}
@@ -748,9 +756,11 @@ jobs:
                   val action = intent.action ?: return
                   if (action == context.packageName + ".SILENCE_START") {{
                       if (!prefs.getBoolean("active", false)) {{
+                          val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
                           prefs.edit()
                               .putInt("original_ring_volume", audio.getStreamVolume(AudioManager.STREAM_RING))
                               .putInt("original_notification_volume", audio.getStreamVolume(AudioManager.STREAM_NOTIFICATION))
+                              .putInt("original_dnd_filter", notificationManager.currentInterruptionFilter)
                               .apply()
                       }}
                       val restoreAt = intent.getLongExtra("restore_at", System.currentTimeMillis() + 5 * 60 * 1000L)
@@ -769,6 +779,10 @@ jobs:
                       }}
                       audio.setStreamVolume(AudioManager.STREAM_RING, prefs.getInt("original_ring_volume", audio.getStreamMaxVolume(AudioManager.STREAM_RING)), 0)
                       audio.setStreamVolume(AudioManager.STREAM_NOTIFICATION, prefs.getInt("original_notification_volume", audio.getStreamMaxVolume(AudioManager.STREAM_NOTIFICATION)), 0)
+                      try {{
+                          val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                          notificationManager.setInterruptionFilter(prefs.getInt("original_dnd_filter", NotificationManager.INTERRUPTION_FILTER_ALL))
+                      }} catch (_: Exception) {{ }}
                       prefs.edit().putBoolean("active", false).remove("restore_at").apply()
                   }}
               }}
@@ -804,6 +818,7 @@ jobs:
           import android.media.VolumeProvider
           import android.os.Build
           import android.os.IBinder
+          import android.os.SystemClock
           import androidx.core.app.NotificationCompat
 
           class AdhanPlaybackService : Service() {{
@@ -811,20 +826,34 @@ jobs:
               private var mediaSession: MediaSession? = null
               private var volumeProvider: VolumeProvider? = null
               private var volumePercent: Int = 100
+              private var lastVolumeDownAt: Long = 0L
               override fun onBind(intent: Intent?): IBinder? = null
 
-              private fun handleVolumeButton(direction: Int) {{
-                  val action = getSharedPreferences("noor_adhan_settings", MODE_PRIVATE).getString("volume_button_action", "lower")
-                  if (action == "stop") {{
-                      player?.let {{ p -> try {{ p.stop() }} catch (_: Exception) {{ }}; p.release() }}
-                      player = null
-                      volumeProvider?.setCurrentVolume(0)
-                      mediaSession?.isActive = false
-                      stopForeground(true)
-                      stopSelf()
-                      return
+              private fun stopCurrentPlayback() {{
+                  player?.let {{ p ->
+                      try {{ p.stop() }} catch (_: Exception) {{ }}
+                      try {{ p.release() }} catch (_: Exception) {{ }}
                   }}
-                  volumePercent = (volumePercent + direction * 10).coerceIn(0, 100)
+                  player = null
+                  volumeProvider?.setCurrentVolume(0)
+                  mediaSession?.isActive = false
+                  stopForeground(true)
+                  stopSelf()
+              }}
+
+              private fun handleVolumeButton(direction: Int) {{
+                  if (direction < 0) {{
+                      val now = SystemClock.elapsedRealtime()
+                      if (lastVolumeDownAt != 0L && now - lastVolumeDownAt <= 1800L) {{
+                          stopCurrentPlayback()
+                          lastVolumeDownAt = 0L
+                          return
+                      }}
+                      lastVolumeDownAt = now
+                      volumePercent = (volumePercent - 15).coerceIn(0, 100)
+                  }} else if (direction > 0) {{
+                      volumePercent = (volumePercent + 10).coerceIn(0, 100)
+                  }}
                   val level = volumePercent / 100f
                   try {{ player?.setVolume(level, level) }} catch (_: Exception) {{ }}
                   volumeProvider?.setCurrentVolume(volumePercent)
@@ -832,6 +861,7 @@ jobs:
 
               private fun activateVolumeSession(initialVolume: Float) {{
                   mediaSession?.release()
+                  lastVolumeDownAt = 0L
                   volumePercent = (initialVolume * 100).toInt().coerceIn(0, 100)
                   val session = MediaSession(this, "NoorIslamAdhan")
                   val provider = object : VolumeProvider(VolumeProvider.VOLUME_CONTROL_RELATIVE, 100, volumePercent) {{
