@@ -615,13 +615,16 @@ jobs:
                                       val starts = call.argument<List<Number>>("starts") ?: emptyList()
                                       val restores = call.argument<List<Number>>("restores") ?: emptyList()
                                       val manager = getSystemService(Context.ALARM_SERVICE) as AlarmManager
-                                      for (id in 4500..4569) {{ val old = PendingIntent.getBroadcast(this, id, Intent(this, PrayerModeReceiver::class.java), PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE); if (old != null) manager.cancel(old) }}
-                                      for (id in 4600..4669) {{ val old = PendingIntent.getBroadcast(this, id, Intent(this, PrayerModeReceiver::class.java), PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE); if (old != null) manager.cancel(old) }}
+                                      for (id in 4500..4569) {{ val old = PendingIntent.getBroadcast(this, id, Intent(this, PrayerModeReceiver::class.java).setAction(packageName + ".SILENCE_START"), PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE); if (old != null) manager.cancel(old) }}
+                                      for (id in 4600..4669) {{ val old = PendingIntent.getBroadcast(this, id, Intent(this, PrayerModeReceiver::class.java).setAction(packageName + ".SILENCE_RESTORE"), PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE); if (old != null) manager.cancel(old) }}
+                                      val oldRetry = PendingIntent.getBroadcast(this, 4699, Intent(this, PrayerModeReceiver::class.java).setAction(packageName + ".SILENCE_RESTORE"), PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE)
+                                      if (oldRetry != null) manager.cancel(oldRetry)
                                       if (starts.isEmpty() && restores.isEmpty()) {{
                                           val prefs = getSharedPreferences("noor_prayer_mode", Context.MODE_PRIVATE)
                                           if (prefs.getBoolean("active", false)) {{
                                               val audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
-                                              audio.ringerMode = prefs.getInt("original_ringer", AudioManager.RINGER_MODE_NORMAL)
+                                              audio.setStreamVolume(AudioManager.STREAM_RING, prefs.getInt("original_ring_volume", audio.getStreamMaxVolume(AudioManager.STREAM_RING)), 0)
+                                              audio.setStreamVolume(AudioManager.STREAM_NOTIFICATION, prefs.getInt("original_notification_volume", audio.getStreamMaxVolume(AudioManager.STREAM_NOTIFICATION)), 0)
                                               prefs.edit().putBoolean("active", false).remove("restore_at").apply()
                                           }}
                                       }}
@@ -683,6 +686,11 @@ jobs:
                                       result.success(true)
                                   }} catch (error: Exception) {{ result.error("ADHAN_SCHEDULE", error.message, null) }}
                               }}
+                              "setVolumeButtonAction" -> {{
+                                  val action = call.argument<String>("action") ?: "lower"
+                                  getSharedPreferences("noor_adhan_settings", Context.MODE_PRIVATE).edit().putString("volume_button_action", action).apply()
+                                  result.success(true)
+                              }}
                               "setPlaybackVolume" -> {{
                                   val volume = (call.argument<Double>("volume") ?: 1.0).toFloat().coerceIn(0f, 1f)
                                   startService(Intent(this, AdhanPlaybackService::class.java)
@@ -715,6 +723,8 @@ jobs:
           (source / 'PrayerModeReceiver.kt').write_text(f'''package {package}
 
           import android.app.NotificationManager
+          import android.app.AlarmManager
+          import android.app.PendingIntent
           import android.content.BroadcastReceiver
           import android.content.Context
           import android.content.Intent
@@ -727,17 +737,28 @@ jobs:
                   val prefs = context.getSharedPreferences("noor_prayer_mode", Context.MODE_PRIVATE)
                   val action = intent.action ?: return
                   if (action == context.packageName + ".SILENCE_START") {{
-                      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {{
-                          val policy = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-                          if (!policy.isNotificationPolicyAccessGranted) return
+                      if (!prefs.getBoolean("active", false)) {{
+                          prefs.edit()
+                              .putInt("original_ring_volume", audio.getStreamVolume(AudioManager.STREAM_RING))
+                              .putInt("original_notification_volume", audio.getStreamVolume(AudioManager.STREAM_NOTIFICATION))
+                              .apply()
                       }}
-                      if (!prefs.getBoolean("active", false)) prefs.edit().putInt("original_ringer", audio.ringerMode).apply()
-                      val restoreAt = intent.getLongExtra("restore_at", System.currentTimeMillis() + 30 * 60 * 1000L)
+                      val restoreAt = intent.getLongExtra("restore_at", System.currentTimeMillis() + 5 * 60 * 1000L)
                       prefs.edit().putBoolean("active", true).putLong("restore_at", restoreAt).apply()
-                      audio.ringerMode = AudioManager.RINGER_MODE_SILENT
+                      audio.setStreamVolume(AudioManager.STREAM_RING, 0, 0)
+                      audio.setStreamVolume(AudioManager.STREAM_NOTIFICATION, 0, 0)
                   }} else if (action == context.packageName + ".SILENCE_RESTORE") {{
-                      if (!prefs.getBoolean("active", false) || System.currentTimeMillis() < prefs.getLong("restore_at", 0L)) return
-                      audio.ringerMode = prefs.getInt("original_ringer", AudioManager.RINGER_MODE_NORMAL)
+                      if (!prefs.getBoolean("active", false)) return
+                      val restoreAt = prefs.getLong("restore_at", 0L)
+                      if (System.currentTimeMillis() < restoreAt) {{
+                          val manager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+                          val retry = Intent(context, PrayerModeReceiver::class.java).setAction(context.packageName + ".SILENCE_RESTORE")
+                          val pending = PendingIntent.getBroadcast(context, 4699, retry, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+                          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, restoreAt, pending) else manager.setExact(AlarmManager.RTC_WAKEUP, restoreAt, pending)
+                          return
+                      }}
+                      audio.setStreamVolume(AudioManager.STREAM_RING, prefs.getInt("original_ring_volume", audio.getStreamMaxVolume(AudioManager.STREAM_RING)), 0)
+                      audio.setStreamVolume(AudioManager.STREAM_NOTIFICATION, prefs.getInt("original_notification_volume", audio.getStreamMaxVolume(AudioManager.STREAM_NOTIFICATION)), 0)
                       prefs.edit().putBoolean("active", false).remove("restore_at").apply()
                   }}
               }}
@@ -769,17 +790,57 @@ jobs:
           import android.content.Intent
           import android.media.AudioAttributes
           import android.media.MediaPlayer
+          import android.media.session.MediaSession
+          import android.media.VolumeProvider
           import android.os.Build
           import android.os.IBinder
           import androidx.core.app.NotificationCompat
 
           class AdhanPlaybackService : Service() {{
               private var player: MediaPlayer? = null
+              private var mediaSession: MediaSession? = null
+              private var volumeProvider: VolumeProvider? = null
+              private var volumePercent: Int = 100
               override fun onBind(intent: Intent?): IBinder? = null
+
+              private fun handleVolumeButton(direction: Int) {{
+                  val action = getSharedPreferences("noor_adhan_settings", MODE_PRIVATE).getString("volume_button_action", "lower")
+                  if (action == "stop") {{
+                      player?.let {{ p -> try {{ p.stop() }} catch (_: Exception) {{ }}; p.release() }}
+                      player = null
+                      volumeProvider?.setCurrentVolume(0)
+                      mediaSession?.isActive = false
+                      stopForeground(true)
+                      stopSelf()
+                      return
+                  }}
+                  volumePercent = (volumePercent + direction * 10).coerceIn(0, 100)
+                  val level = volumePercent / 100f
+                  try {{ player?.setVolume(level, level) }} catch (_: Exception) {{ }}
+                  volumeProvider?.setCurrentVolume(volumePercent)
+              }}
+
+              private fun activateVolumeSession(initialVolume: Float) {{
+                  mediaSession?.release()
+                  volumePercent = (initialVolume * 100).toInt().coerceIn(0, 100)
+                  val session = MediaSession(this, "NoorIslamAdhan")
+                  val provider = object : VolumeProvider(VolumeProvider.VOLUME_CONTROL_RELATIVE, 100, volumePercent) {{
+                      override fun onAdjustVolume(direction: Int) {{ handleVolumeButton(direction) }}
+                  }}
+                  volumeProvider = provider
+                  session.setPlaybackToRemote(provider)
+                  session.setCallback(object : MediaSession.Callback() {{
+                      override fun onAdjustVolume(direction: Int) {{ handleVolumeButton(direction) }}
+                  }})
+                  session.isActive = true
+                  mediaSession = session
+              }}
 
               override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {{
                   if (intent?.action == "com.nooralislam.SET_VOLUME") {{
                       val newVolume = (intent.getFloatExtra("volume", 1f)).coerceIn(0f, 1f)
+                      volumePercent = (newVolume * 100).toInt()
+                      volumeProvider?.setCurrentVolume(volumePercent)
                       val currentPlayer = player
                       if (currentPlayer != null) {{
                           try {{ currentPlayer.setVolume(newVolume, newVolume) }} catch (_: IllegalStateException) {{ }}
@@ -811,6 +872,7 @@ jobs:
                       .setPriority(NotificationCompat.PRIORITY_LOW)
                       .build()
                   startForeground(7301, notification)
+                  activateVolumeSession(volume)
                   try {{
                       player?.release()
                       player = MediaPlayer().apply {{
@@ -842,6 +904,10 @@ jobs:
               override fun onDestroy() {{
                   player?.release()
                   player = null
+                  mediaSession?.isActive = false
+                  mediaSession?.release()
+                  mediaSession = null
+                  volumeProvider = null
                   super.onDestroy()
               }}
           }}
