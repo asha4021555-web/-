@@ -616,6 +616,15 @@ jobs:
                                       val starts = call.argument<List<Number>>("starts") ?: emptyList()
                                       val restores = call.argument<List<Number>>("restores") ?: emptyList()
                                       val manager = getSystemService(Context.ALARM_SERVICE) as AlarmManager
+                                      // Recover a missed restore immediately when the app is opened again.
+                                      val modePrefs = getSharedPreferences("noor_prayer_mode", Context.MODE_PRIVATE)
+                                      if (modePrefs.getBoolean("active", false) &&
+                                          modePrefs.getLong("restore_at", Long.MAX_VALUE) <= System.currentTimeMillis()) {{
+                                          val audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+                                          audio.setStreamVolume(AudioManager.STREAM_RING, modePrefs.getInt("original_ring_volume", audio.getStreamMaxVolume(AudioManager.STREAM_RING)), 0)
+                                          audio.setStreamVolume(AudioManager.STREAM_NOTIFICATION, modePrefs.getInt("original_notification_volume", audio.getStreamMaxVolume(AudioManager.STREAM_NOTIFICATION)), 0)
+                                          modePrefs.edit().putBoolean("active", false).remove("restore_at").apply()
+                                      }}
                                       for (id in 4500..4569) {{ val old = PendingIntent.getBroadcast(this, id, Intent(this, PrayerModeReceiver::class.java).setAction(packageName + ".SILENCE_START"), PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE); if (old != null) manager.cancel(old) }}
                                       for (id in 4600..4669) {{ val old = PendingIntent.getBroadcast(this, id, Intent(this, PrayerModeReceiver::class.java).setAction(packageName + ".SILENCE_RESTORE"), PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE); if (old != null) manager.cancel(old) }}
                                       val oldRetry = PendingIntent.getBroadcast(this, 4699, Intent(this, PrayerModeReceiver::class.java).setAction(packageName + ".SILENCE_RESTORE"), PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE)
