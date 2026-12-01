@@ -470,12 +470,30 @@ jobs:
             "https://tanzil.net/pub/download/index.php?quranType=uthmani&outType=txt&agree=true&marks=true&sajdah=true&rub=true&stanween=true" \
             --output assets/quran-uthmani.txt
           python3 - <<'PY'
+          import re
           from pathlib import Path
-          text = Path('assets/quran-uthmani.txt').read_text(encoding='utf-8')
-          lines = text.splitlines()
+          asset = Path('assets/quran-uthmani.txt')
+          text = asset.read_text(encoding='utf-8')
+          # Remove blank lines and Tanzil's extra standalone basmala rows,
+          # retaining the first one as Al-Fatihah's opening ayah.
+          lines = [line.strip() for line in text.splitlines() if line.strip()]
+          basmala = 'بسم الله الرحمن الرحيم'
+          seen_basmala = False
+          normalized = []
+          for line in lines:
+              plain = re.sub(r'[\\u064B-\\u065F\\u0670\\u0640]', '', line)
+              plain = ' '.join(plain.split())
+              if plain == basmala:
+                  if seen_basmala:
+                      continue
+                  seen_basmala = True
+              normalized.append(line)
+          lines = normalized
+          text = '\\n'.join(lines)
+          asset.write_text(text + '\\n', encoding='utf-8')
           pause_marks = ''.join(chr(code) for code in range(0x06D6, 0x06DB))
           if len(lines) != 6236 or any('|' in line for line in lines):
-              raise SystemExit(f'Invalid Quran asset: {len(lines)} lines')
+              raise SystemExit(f'Invalid normalized Quran asset: {len(lines)} lines')
           if not any(mark in text for mark in pause_marks):
               raise SystemExit('Quran asset is missing Tanzil pause marks (waqf).')
           print('Verified bundled Tanzil Uthmani Quran with pause marks:', len(lines), 'ayahs')
