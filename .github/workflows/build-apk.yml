@@ -517,11 +517,11 @@ jobs:
 
           if len(verses) != 6236 or expected_surah != 115 or expected_ayah != 1:
               raise SystemExit(f'Incomplete Tanzil Quran sequence: {len(verses)} ayahs')
-          text = '\\n'.join(verses)
+          text = '\n'.join(verses)
           pause_marks = ''.join(chr(code) for code in range(0x06D6, 0x06DB))
           if not any(mark in text for mark in pause_marks):
               raise SystemExit('Quran asset is missing Tanzil pause marks (waqf).')
-          Path('assets/quran-uthmani.txt').write_text(text + '\\n', encoding='utf-8')
+          Path('assets/quran-uthmani.txt').write_text(text, encoding='utf-8')
           print('Verified complete Tanzil Uthmani Quran with waqf marks:', len(verses), 'ayahs')
           PY
 
