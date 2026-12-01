@@ -485,7 +485,7 @@ jobs:
               letters = ''.join(ch for ch in line if unicodedata.category(ch).startswith('L'))
               letters = letters.replace('ٱ', 'ا').replace('أ', 'ا').replace('إ', 'ا').replace('آ', 'ا')
               letters = letters.replace('ى', 'ي')
-              if letters == basmala:
+              if basmala in letters:
                   basmala_count += 1
                   if basmala_count > 1:
                       continue
