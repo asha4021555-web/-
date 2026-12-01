@@ -471,24 +471,24 @@ jobs:
             --output assets/quran-uthmani.txt
           python3 - <<'PY'
           import re
+          import unicodedata
           from pathlib import Path
           asset = Path('assets/quran-uthmani.txt')
           text = asset.read_text(encoding='utf-8')
-          # Remove blank lines and Tanzil's extra standalone basmala rows,
-          # retaining the first one as Al-Fatihah's opening ayah.
           lines = [line.strip() for line in text.splitlines() if line.strip()]
-          basmala = 'بسم الله الرحمن الرحيم'
-          seen_basmala = False
-          normalized = []
+          basmala = 'بسماللهالرحمنالرحيم'
+          kept = []
+          basmala_count = 0
           for line in lines:
-              plain = re.sub(r'[\\u064B-\\u065F\\u0670\\u0640]', '', line)
-              plain = ' '.join(plain.split())
-              if plain == basmala:
-                  if seen_basmala:
+              plain = ''.join(ch for ch in line if not unicodedata.category(ch).startswith('M') and ch != 'ـ')
+              plain = plain.replace('ٱ', 'ا').replace('أ', 'ا').replace('إ', 'ا').replace('آ', 'ا')
+              plain = re.sub(r'\\s+', '', plain)
+              if plain.startswith(basmala):
+                  basmala_count += 1
+                  if basmala_count > 1:
                       continue
-                  seen_basmala = True
-              normalized.append(line)
-          lines = normalized
+              kept.append(line)
+          lines = kept
           text = '\\n'.join(lines)
           asset.write_text(text + '\\n', encoding='utf-8')
           pause_marks = ''.join(chr(code) for code in range(0x06D6, 0x06DB))
