@@ -498,10 +498,10 @@ jobs:
               line = raw.strip()
               if not line or line.startswith('#'):
                   continue
-              match = re.match(r'^(\\d+)\\|(\\d+)\\|(.*)$', line)
-              if not match:
-                  raise SystemExit(f'Unexpected Tanzil numbered line: {line[:80]!r}')
-              surah, ayah, arabic = int(match.group(1)), int(match.group(2)), match.group(3)
+              parts = line.split('|', 2)
+              if len(parts) != 3 or not parts[0].isdigit() or not parts[1].isdigit():
+                  raise SystemExit(f'Unexpected Tanzil numbered line: {line[:120]!r}')
+              surah, ayah, arabic = int(parts[0]), int(parts[1]), parts[2]
               if (surah, ayah) != (expected_surah, expected_ayah):
                   raise SystemExit(
                       f'Quran sequence mismatch: got {surah}:{ayah}, '
