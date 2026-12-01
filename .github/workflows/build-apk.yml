@@ -359,7 +359,7 @@ jobs:
                       views.setViewVisibility(R.id.prayer_countdown, View.GONE)
                   }
 
-                  views.setOnClickPendingIntent(R.id.prayer_widget_root, HomeWidgetLaunchIntent.getActivity(context, MainActivity::class.java, Uri.parse("nooralislam://prayer-times")))
+                  views.setOnClickPendingIntent(R.id.prayer_widget_root, HomeWidgetLaunchIntent.getActivity(context, MainActivity::class.java, Uri.parse("nooralislam://quran-kareem")))
                   manager.updateAppWidget(id, views)
               }
           }
@@ -467,15 +467,18 @@ jobs:
         run: |
           mkdir -p assets
           curl --fail --location --retry 3 \
-            https://raw.githubusercontent.com/nurekella/namaz-times-kz/main/quran/ar.txt \
+            "https://tanzil.net/pub/download/index.php?quranType=uthmani&outType=txt&agree=true&marks=true&sajdah=true&rub=true&stanween=true" \
             --output assets/quran-uthmani.txt
           python3 - <<'PY'
           from pathlib import Path
           text = Path('assets/quran-uthmani.txt').read_text(encoding='utf-8')
           lines = text.splitlines()
+          pause_marks = ''.join(chr(code) for code in range(0x06D6, 0x06DB))
           if len(lines) != 6236 or any('|' in line for line in lines):
               raise SystemExit(f'Invalid Quran asset: {len(lines)} lines')
-          print('Verified bundled Quran:', len(lines), 'ayahs')
+          if not any(mark in text for mark in pause_marks):
+              raise SystemExit('Quran asset is missing Tanzil pause marks (waqf).')
+          print('Verified bundled Tanzil Uthmani Quran with pause marks:', len(lines), 'ayahs')
           PY
 
       - name: Bundle verified Quran surah and quarter markers
@@ -836,19 +839,18 @@ jobs:
                       try {{ p.release() }} catch (_: Exception) {{ }}
                   }}
                   player = null
-                  volumeProvider?.setCurrentVolume(0)
+                  mediaSession?.setPlaybackState(android.media.session.PlaybackState.Builder()
+                      .setState(android.media.session.PlaybackState.STATE_STOPPED, 0L, 0f).build())
                   mediaSession?.isActive = false
                   stopForeground(true)
                   stopSelf()
               }}
 
               private fun handleVolumeButton(direction: Int) {{
+                  // Hardware volume keys directly adjust the current adhan/iqama.
+                  // At zero the sound is muted, not stopped; volume-up restores it.
                   if (direction < 0) {{
                       volumePercent = (volumePercent - 10).coerceAtLeast(0)
-                      if (volumePercent == 0) {{
-                          stopCurrentPlayback()
-                          return
-                      }}
                   }} else if (direction > 0) {{
                       volumePercent = (volumePercent + 10).coerceAtMost(100)
                   }}
@@ -859,14 +861,18 @@ jobs:
 
               private fun activateVolumeSession(initialVolume: Float) {{
                   mediaSession?.release()
-                  lastVolumeDownAt = 0L
                   volumePercent = (initialVolume * 100).toInt().coerceIn(0, 100)
                   val session = MediaSession(this, "NoorIslamAdhan")
+                  session.setFlags(MediaSession.FLAG_HANDLES_TRANSPORT_CONTROLS or MediaSession.FLAG_HANDLES_MEDIA_BUTTONS)
                   val provider = object : VolumeProvider(VolumeProvider.VOLUME_CONTROL_RELATIVE, 100, volumePercent) {{
                       override fun onAdjustVolume(direction: Int) {{ handleVolumeButton(direction) }}
                   }}
                   volumeProvider = provider
                   session.setPlaybackToRemote(provider)
+                  session.setPlaybackState(android.media.session.PlaybackState.Builder()
+                      .setActions(android.media.session.PlaybackState.ACTION_PLAY or android.media.session.PlaybackState.ACTION_PAUSE)
+                      .setState(android.media.session.PlaybackState.STATE_PLAYING, 0L, 1f)
+                      .build())
                   session.isActive = true
                   mediaSession = session
               }}
