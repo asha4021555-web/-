@@ -480,10 +480,12 @@ jobs:
           kept = []
           basmala_count = 0
           for line in lines:
-              plain = ''.join(ch for ch in line if not unicodedata.category(ch).startswith('M') and ch != 'ـ')
-              plain = plain.replace('ٱ', 'ا').replace('أ', 'ا').replace('إ', 'ا').replace('آ', 'ا')
-              plain = re.sub(r'\\s+', '', plain)
-              if plain.startswith(basmala):
+              # Separator basmalas can carry ornamental Unicode symbols before/after
+              # the Arabic text. Compare only Arabic letters so these are detected.
+              letters = ''.join(ch for ch in line if unicodedata.category(ch).startswith('L'))
+              letters = letters.replace('ٱ', 'ا').replace('أ', 'ا').replace('إ', 'ا').replace('آ', 'ا')
+              letters = letters.replace('ى', 'ي')
+              if letters == basmala:
                   basmala_count += 1
                   if basmala_count > 1:
                       continue
