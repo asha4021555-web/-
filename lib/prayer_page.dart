@@ -910,12 +910,15 @@ class _QiblaPageState extends State<QiblaPage> {
        const Positioned(bottom:12,child:Text('جنوب',style:TextStyle(color:Colors.black54))),
        const Positioned(right:12,child:Text('شرق',style:TextStyle(color:Colors.black54))),
        const Positioned(left:12,child:Text('غرب',style:TextStyle(color:Colors.black54))),
-       if(qibla!=null&&available)
-        Transform.rotate(angle:angle,child:const Icon(Icons.navigation,size:145,color:Color(0xFFB3261E))),
-       if(qibla==null||!available)
+       if(qibla!=null)
+        Transform.rotate(
+         angle:available?angle:qibla!*math.pi/180,
+         child:const Icon(Icons.navigation,size:145,color:Color(0xFFB3261E)),
+        ),
+       if(qibla==null)
         const Icon(Icons.explore,size:110,color:Colors.black26),
        const CircleAvatar(radius:7,backgroundColor:_green),
-       if(qibla!=null&&available)
+       if(qibla!=null)
         const Positioned(
          bottom:48,
          child:Text(
@@ -928,7 +931,11 @@ class _QiblaPageState extends State<QiblaPage> {
       if(heading!=null)
        Text('اتجاه الهاتف: ${heading.toStringAsFixed(0)}° • القبلة: ${qibla?.toStringAsFixed(0)??'--'}°',style:const TextStyle(fontWeight:FontWeight.w600)),
       if(!available)
-       const Text('جارٍ انتظار قراءة حساس البوصلة...',textAlign:TextAlign.center,style:TextStyle(color:Colors.black54)),
+       const Text(
+        'حساس البوصلة غير متاح حاليًا؛ السهم الأحمر يوضح اتجاه القبلة بالنسبة للشمال، وقد لا يتتبع دوران الهاتف حتى تعمل قراءة الحساس.',
+        textAlign:TextAlign.center,
+        style:TextStyle(color:Colors.deepOrange,fontSize:12),
+       ),
       if(snapshot.hasError)
        Text('خطأ في حساس البوصلة: ${snapshot.error}',textAlign:TextAlign.center,style:const TextStyle(color:Colors.red)),
       if(error!=null)
