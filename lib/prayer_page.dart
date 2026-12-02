@@ -12,7 +12,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:geolocator/geolocator.dart';
-import 'package:true_compass/true_compass.dart';
+import 'package:flutter_compass/flutter_compass.dart';
 import 'dart:math' as math;
 import 'package:timezone/data/latest.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
@@ -846,6 +846,113 @@ class _PrayerPageState extends State<PrayerPage> {
 class QiblaPage extends StatefulWidget {
  const QiblaPage({super.key});
  @override State<QiblaPage> createState()=>_QiblaPageState();
+}
+
+class _QiblaPageState extends State<QiblaPage> {
+ double? qibla;
+ String? error;
+ String _locationName='الموقع المحفوظ';
+ bool loading=false;
+
+ Future<void> _calculate() async {
+  setState(() { loading=true; error=null; });
+  try {
+   final coordinates=await _configuredCoordinates();
+   final prefs=await SharedPreferences.getInstance();
+   final locationName=prefs.getString('prayer_city')??'الموقع الحالي';
+   final bearing=Qibla(coordinates).direction;
+   if(!mounted)return;
+   setState(() {
+    qibla=bearing;
+    _locationName=locationName;
+    loading=false;
+    error=null;
+   });
+  } catch(e) {
+   if(!mounted)return;
+   setState(() {
+    error=e.toString().replaceFirst('Exception: ','');
+    loading=false;
+   });
+  }
+ }
+
+ @override void initState() {
+  super.initState();
+  _calculate();
+ }
+
+ @override Widget build(BuildContext context) {
+  return StreamBuilder<CompassEvent>(
+   stream:FlutterCompass.events,
+   builder:(context,snapshot) {
+    final heading=snapshot.data?.heading;
+    final available=heading!=null;
+    final angle=qibla==null||heading==null
+      ? 0.0
+      : (qibla!-heading)*math.pi/180;
+    return Center(child:SingleChildScrollView(
+     padding:const EdgeInsets.all(20),
+     child:Column(mainAxisSize:MainAxisSize.min,children:[
+      const Text('بوصلة اتجاه القبلة',style:TextStyle(fontSize:24,fontWeight:FontWeight.bold)),
+      const SizedBox(height:18),
+      SizedBox(width:270,height:270,child:Stack(alignment:Alignment.center,children:[
+       Container(
+        width:260,height:260,
+        decoration:BoxDecoration(
+         shape:BoxShape.circle,
+         color:const Color(0xFFF5F0E6),
+         border:Border.all(color:_green,width:5),
+         boxShadow:const [BoxShadow(color:Color(0x22000000),blurRadius:10,offset:Offset(0,4))],
+        ),
+       ),
+       const Positioned(top:12,child:Text('شمال',style:TextStyle(fontWeight:FontWeight.bold,color:_green))),
+       const Positioned(bottom:12,child:Text('جنوب',style:TextStyle(color:Colors.black54))),
+       const Positioned(right:12,child:Text('شرق',style:TextStyle(color:Colors.black54))),
+       const Positioned(left:12,child:Text('غرب',style:TextStyle(color:Colors.black54))),
+       if(qibla!=null&&available)
+        Transform.rotate(
+         angle:angle,
+         child:const Icon(Icons.navigation,size:145,color:Color(0xFFB3261E)),
+        ),
+       if(qibla==null||!available)
+        const Icon(Icons.explore,size:110,color:Colors.black26),
+       const CircleAvatar(radius:7,backgroundColor:_green),
+       if(qibla!=null&&available)
+        const Positioned(bottom:48,child:Text('اتجاه القبلة',style:TextStyle(color:Color(0xFFB3261E),fontWeight:FontWeight.bold))),
+      ])),
+      const SizedBox(height:14),
+      if(heading!=null)
+       Text('اتجاه الهاتف: ${heading.toStringAsFixed(0)}° • القبلة: ${qibla?.toStringAsFixed(0)??'--'}°',
+        style:const TextStyle(fontWeight:FontWeight.w600)),
+      if(qibla!=null&&!available)
+       const Text('حساس البوصلة غير متاح في هذا الهاتف.',textAlign:TextAlign.center),
+      Padding(
+       padding:const EdgeInsets.only(top:4),
+       child:Text('الموقع المستخدم: $_locationName',style:const TextStyle(fontSize:12,color:Colors.black54)),
+      ),
+      if(snapshot.hasError)
+       Text('خطأ في حساس البوصلة: ${snapshot.error}',textAlign:TextAlign.center,style:const TextStyle(color:Colors.red)),
+      if(error!=null)
+       Text(error!,textAlign:TextAlign.center,style:const TextStyle(color:Colors.red)),
+      if(loading)
+       const Padding(padding:EdgeInsets.all(8),child:CircularProgressIndicator()),
+      const SizedBox(height:12),
+      OutlinedButton.icon(
+       onPressed:loading?null:_calculate,
+       icon:const Icon(Icons.my_location),
+       label:const Text('إعادة حساب اتجاه القبلة'),
+      ),
+      const Text(
+       'حرّك الهاتف ببطء، وابتعد عن المعادن والمغناطيس. السهم الأحمر يوضح اتجاه القبلة بالنسبة لاتجاه الهاتف.',
+       textAlign:TextAlign.center,
+       style:TextStyle(fontSize:12,color:Colors.black54,height:1.5),
+      ),
+     ]),
+    ));
+   },
+  );
+ }
 }
 
 class _QiblaPageState extends State<QiblaPage> {
