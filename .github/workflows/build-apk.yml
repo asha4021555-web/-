@@ -359,7 +359,7 @@ jobs:
                       views.setViewVisibility(R.id.prayer_countdown, View.GONE)
                   }
 
-                  views.setOnClickPendingIntent(R.id.prayer_widget_root, HomeWidgetLaunchIntent.getActivity(context, MainActivity::class.java, Uri.parse("nooralislam://prayer-times")))
+                  views.setOnClickPendingIntent(R.id.prayer_widget_root, HomeWidgetLaunchIntent.getActivity(context, MainActivity::class.java, Uri.parse("nooralislam://quran-kareem")))
                   manager.updateAppWidget(id, views)
               }
           }
