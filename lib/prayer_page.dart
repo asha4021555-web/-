@@ -944,16 +944,16 @@ class _QiblaPageState extends State<QiblaPage> {
        const Positioned(bottom:12,child:Text('جنوب',style:TextStyle(color:Colors.black54))),
        const Positioned(right:12,child:Text('شرق',style:TextStyle(color:Colors.black54))),
        const Positioned(left:12,child:Text('غرب',style:TextStyle(color:Colors.black54))),
-       if(qibla!=null)
-        Transform.rotate(
-         angle:available?angle:qibla!*math.pi/180,
-         child:const CustomPaint(
-          size:Size(150,150),
+       Transform.rotate(
+        angle:qibla==null?0.0:(available?angle:qibla!*math.pi/180),
+        child:const SizedBox(
+         width:170,
+         height:170,
+         child:CustomPaint(
           painter:_QiblaArrowPainter(),
          ),
         ),
-       if(qibla==null)
-        const Icon(Icons.explore,size:110,color:Colors.black26),
+       ),
        const CircleAvatar(radius:7,backgroundColor:_green),
        if(qibla!=null)
         const Positioned(
