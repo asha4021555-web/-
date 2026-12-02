@@ -916,7 +916,13 @@ class _QiblaPageState extends State<QiblaPage> {
         const Icon(Icons.explore,size:110,color:Colors.black26),
        const CircleAvatar(radius:7,backgroundColor:_green),
        if(qibla!=null&&available)
-        const Positioned(bottom:48,child:Text('اتجاه القبلة',style:TextStyle(color:Color(0xFFB3261E),fontWeight:FontWeight.bold)))),
+        const Positioned(
+         bottom:48,
+         child:Text(
+          'اتجاه القبلة',
+          style:TextStyle(color:Color(0xFFB3261E),fontWeight:FontWeight.bold),
+         ),
+        ),
       ])),
       const SizedBox(height:14),
       if(heading!=null)
