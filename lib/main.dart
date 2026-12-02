@@ -17,23 +17,32 @@ import 'adhkar_page.dart';
 import 'ruqyah_page.dart';
 final ValueNotifier<int> hijriOffsetChanged=ValueNotifier(0);
 final ValueNotifier<ThemeMode> appThemeMode = ValueNotifier(ThemeMode.light);
+final ValueNotifier<Uri?> initialWidgetLaunch = ValueNotifier(null);
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  final prefs = await SharedPreferences.getInstance();
-  appThemeMode.value = prefs.getBool('dark_mode') == true ? ThemeMode.dark : ThemeMode.light;
+  // Start rendering immediately; plugin/preferences delays must not leave a
+  // blank launch screen or prevent reopening the app.
+  runApp(const NoorApp());
+  unawaited(_loadStartupSettings());
+}
 
-  // Never prevent the app from starting if reading a home-widget launch URI
-  // fails or stalls. The widget can still open its target when the plugin
-  // successfully supplies the URI.
-  Uri? initialWidgetUri;
+Future<void> _loadStartupSettings() async {
   try {
-    initialWidgetUri = await HomeWidget.initiallyLaunchedFromHomeWidget()
-        .timeout(const Duration(seconds: 1));
+    final prefs = await SharedPreferences.getInstance()
+        .timeout(const Duration(seconds: 3));
+    appThemeMode.value =
+        prefs.getBool('dark_mode') == true ? ThemeMode.dark : ThemeMode.light;
+  } catch (error) {
+    debugPrint('تعذر تحميل إعدادات البداية: $error');
+  }
+  try {
+    initialWidgetLaunch.value = await HomeWidget
+        .initiallyLaunchedFromHomeWidget()
+        .timeout(const Duration(seconds: 3));
   } catch (error) {
     debugPrint('تعذر قراءة رابط الودجت عند بدء التشغيل: $error');
   }
-  runApp(NoorApp(initialWidgetUri: initialWidgetUri));
 }
 const green=Color(0xFF493326);
 const gold=Color(0xFFE8C77B);
@@ -42,8 +51,7 @@ const ivory=Color(0xFFF5F0E6);
 const titles=['القرآن الكريم','أذكار الصباح والمساء','أذكار بعد الصلاة','الأدعية','الأحاديث النبوية','قصص الأنبياء','أسماء الله الحسنى','السبحة الإلكترونية','مواقيت الصلاة','اتجاه القبلة','تفسير القرآن الكريم','تفسير الأحلام','التفسير الميسّر','البث المباشر','المصحف المعلم للأطفال','الأذكار والأدعية اليومية','الرقية الشرعية'];
 const icons=[Icons.menu_book,Icons.wb_twilight,Icons.mosque,Icons.volunteer_activism,Icons.auto_stories,Icons.history_edu,Icons.star,Icons.radio_button_checked,Icons.access_time,Icons.explore,Icons.menu_book_outlined,Icons.nights_stay,Icons.menu_book,Icons.live_tv,Icons.record_voice_over,Icons.auto_awesome,Icons.health_and_safety];
 class NoorApp extends StatelessWidget {
-  final Uri? initialWidgetUri;
-  const NoorApp({super.key, this.initialWidgetUri});
+  const NoorApp({super.key});
   @override
   Widget build(BuildContext c) => ValueListenableBuilder<ThemeMode>(
     valueListenable: appThemeMode,
@@ -78,14 +86,13 @@ class NoorApp extends StatelessWidget {
         ),
         dividerColor: Colors.white24,
       ),
-      home: SplashScreen(initialWidgetUri: initialWidgetUri),
+      home: const SplashScreen(),
     ),
   );
 }
 
 class SplashScreen extends StatefulWidget {
-  final Uri? initialWidgetUri;
-  const SplashScreen({super.key, this.initialWidgetUri});
+  const SplashScreen({super.key});
   @override State<SplashScreen> createState() => _SplashScreenState();
 }
 
@@ -95,7 +102,7 @@ class _SplashScreenState extends State<SplashScreen> {
     super.initState();
     Future.delayed(const Duration(milliseconds: 1800), () {
       if (mounted) Navigator.of(context).pushReplacement(
-        MaterialPageRoute(builder: (_) => HomePage(initialWidgetUri: widget.initialWidgetUri)),
+        MaterialPageRoute(builder: (_) => const HomePage()),
       );
     });
   }
@@ -159,8 +166,7 @@ class _SplashScreenState extends State<SplashScreen> {
   );
 }
 class HomePage extends StatefulWidget {
-  final Uri? initialWidgetUri;
-  const HomePage({super.key, this.initialWidgetUri});
+  const HomePage({super.key});
   @override State<HomePage> createState() => _HomePageState();
 }
 class _HomePageState extends State<HomePage> {
@@ -170,8 +176,13 @@ class _HomePageState extends State<HomePage> {
   @override
   void initState() {
     super.initState();
-    _handleWidgetUri(widget.initialWidgetUri);
+    _handleWidgetUri(initialWidgetLaunch.value);
+    initialWidgetLaunch.addListener(_handleInitialWidgetLaunch);
     _widgetSubscription = HomeWidget.widgetClicked.listen(_handleWidgetUri);
+  }
+
+  void _handleInitialWidgetLaunch() {
+    _handleWidgetUri(initialWidgetLaunch.value);
   }
 
   Future<void> _openQuranKareemAtLastPosition() async {
@@ -215,6 +226,7 @@ class _HomePageState extends State<HomePage> {
 
   @override
   void dispose() {
+    initialWidgetLaunch.removeListener(_handleInitialWidgetLaunch);
     _widgetSubscription?.cancel();
     super.dispose();
   }
@@ -247,7 +259,9 @@ class _HomePageState extends State<HomePage> {
         const SizedBox(height:12),
         const HijriDateFooter(),
         const SizedBox(height:12),
-        const PrayerHomeSummary(),
+        PrayerHomeSummary(
+          onOpenPrayerSettings: () => _open(const SectionPage(index: 8), titles[8]),
+        ),
         const SizedBox(height:14),
         Card(child: Padding(padding: const EdgeInsets.all(14), child: Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
           const Text('محتويات نور الإسلام',style:TextStyle(fontSize:18,fontWeight:FontWeight.bold,color:green)),
