@@ -843,6 +843,40 @@ class _PrayerPageState extends State<PrayerPage> {
 }
 
 
+class _QiblaArrowPainter extends CustomPainter {
+ const _QiblaArrowPainter();
+
+ @override
+ void paint(Canvas canvas, Size size) {
+  final cx=size.width/2;
+  final cy=size.height/2;
+  final scale=size.width/150;
+  final path=Path()
+   ..moveTo(cx,cy-size.height*0.47)
+   ..lineTo(cx+size.width*0.19,cy-size.height*0.08)
+   ..lineTo(cx+size.width*0.065,cy-size.height*0.12)
+   ..lineTo(cx+size.width*0.065,cy+size.height*0.39)
+   ..lineTo(cx-size.width*0.065,cy+size.height*0.39)
+   ..lineTo(cx-size.width*0.065,cy-size.height*0.12)
+   ..lineTo(cx-size.width*0.19,cy-size.height*0.08)
+   ..close();
+  final paint=Paint()
+   ..color=const Color(0xFFB3261E)
+   ..style=PaintingStyle.fill
+   ..isAntiAlias=true;
+  canvas.drawPath(path,paint);
+  final outline=Paint()
+   ..color=const Color(0xFF7F1712)
+   ..style=PaintingStyle.stroke
+   ..strokeWidth=2.2*scale
+   ..isAntiAlias=true;
+  canvas.drawPath(path,outline);
+ }
+
+ @override
+ bool shouldRepaint(covariant _QiblaArrowPainter oldDelegate)=>false;
+}
+
 class QiblaPage extends StatefulWidget {
  const QiblaPage({super.key});
  @override State<QiblaPage> createState()=>_QiblaPageState();
@@ -913,7 +947,10 @@ class _QiblaPageState extends State<QiblaPage> {
        if(qibla!=null)
         Transform.rotate(
          angle:available?angle:qibla!*math.pi/180,
-         child:const Icon(Icons.navigation,size:145,color:Color(0xFFB3261E)),
+         child:const CustomPaint(
+          size:Size(150,150),
+          painter:_QiblaArrowPainter(),
+         ),
         ),
        if(qibla==null)
         const Icon(Icons.explore,size:110,color:Colors.black26),
