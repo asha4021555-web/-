@@ -245,7 +245,8 @@ Future<void> _scheduleAlerts(Coordinates c, Map<String,int> iqamaDelays, String 
 
 
 class PrayerHomeSummary extends StatefulWidget {
-  const PrayerHomeSummary({super.key});
+  final VoidCallback? onOpenPrayerSettings;
+  const PrayerHomeSummary({super.key, this.onOpenPrayerSettings});
   @override State<PrayerHomeSummary> createState()=>_PrayerHomeSummaryState();
 }
 class _PrayerHomeSummaryState extends State<PrayerHomeSummary> {
@@ -266,21 +267,12 @@ class _PrayerHomeSummaryState extends State<PrayerHomeSummary> {
   }
   Future<void> _load() async {
     try {
-      final prefs=await SharedPreferences.getInstance();
-      final lat=prefs.getDouble('prayer_latitude'),lon=prefs.getDouble('prayer_longitude');
-      Coordinates c;
-      if(lat!=null&&lon!=null){c=Coordinates(lat,lon);}
-      else {
-        final p=await _getPosition();
-        c=Coordinates(p.latitude,p.longitude);
-        await prefs.setDouble('prayer_latitude',p.latitude);
-        await prefs.setDouble('prayer_longitude',p.longitude);
-        await prefs.setString('prayer_city','الموقع الحالي');
-      }
-      if(!mounted)return;
-      setState(()=>coordinates=c);
+      // Reuse a saved or cached GPS fix before waiting for a fresh GPS lock.
+      final c = await _configuredCoordinates();
+      if (!mounted) return;
+      setState(() => coordinates = c);
       await _reloadSettings();
-      await _syncPrayerTimesWidget(c,methodKey);
+      await _syncPrayerTimesWidget(c, methodKey);
     } catch(e) {
       if(!mounted)return;
       setState(()=>error=e.toString().replaceFirst('Exception: ',''));
@@ -314,7 +306,18 @@ class _PrayerHomeSummaryState extends State<PrayerHomeSummary> {
         const SizedBox(height:4),const Text('متبقي على الصلاة',style:TextStyle(color:Colors.black54)),
         Text(countdown(remaining.isNegative?Duration.zero:remaining),style:const TextStyle(fontSize:30,fontWeight:FontWeight.bold,color:_green,letterSpacing:2)),
       ])),
-      if(c==null) Align(alignment:Alignment.centerLeft,child:TextButton.icon(onPressed:loading?null:_load,icon:const Icon(Icons.my_location),label:const Text('تحديد موقعي لعرض المواقيت'))),
+      if(c==null) Align(
+        alignment:Alignment.centerLeft,
+        child:TextButton.icon(
+          onPressed:loading?null:(error!=null&&widget.onOpenPrayerSettings!=null
+              ? widget.onOpenPrayerSettings
+              : _load),
+          icon:const Icon(Icons.my_location),
+          label:Text(error!=null
+              ? 'اختيار مدينة / إعدادات المواقيت'
+              : 'تحديد موقعي لعرض المواقيت'),
+        ),
+      ),
     ])));
   }
 }
@@ -967,8 +970,9 @@ class _QiblaPageState extends State<QiblaPage> {
        ),
        const Positioned(top:12,child:Text('شمال',style:TextStyle(fontWeight:FontWeight.bold,color:_green))),
        const Positioned(bottom:12,child:Text('جنوب',style:TextStyle(color:Colors.black54))),
-       const Positioned(left:12,child:Text('شرق',style:TextStyle(color:Colors.black54))),
-       const Positioned(right:12,child:Text('غرب',style:TextStyle(color:Colors.black54))),
+       // Physical compass labels: east is on the screen's right, west on its left.
+       const Positioned(right:12,child:Text('شرق',style:TextStyle(color:Colors.black54))),
+       const Positioned(left:12,child:Text('غرب',style:TextStyle(color:Colors.black54))),
        if(qibla!=null&&available)
         Transform.rotate(
          angle:angle,
