@@ -785,7 +785,7 @@ jobs:
           import android.media.AudioAttributes
           import android.media.MediaPlayer
           import android.media.session.MediaSession
-          import android.media.VolumeProvider
+          import android.media.AudioManager
           import android.os.Build
           import android.os.IBinder
           import android.os.SystemClock
@@ -809,19 +809,6 @@ jobs:
                   mediaSession?.isActive = false
                   stopForeground(true)
                   stopSelf()
-              }}
-
-              private fun handleVolumeButton(direction: Int) {{
-                  // Hardware volume keys directly adjust the current adhan/iqama.
-                  // At zero the sound is muted, not stopped; volume-up restores it.
-                  if (direction < 0) {{
-                      volumePercent = (volumePercent - 10).coerceAtLeast(0)
-                  }} else if (direction > 0) {{
-                      volumePercent = (volumePercent + 10).coerceAtMost(100)
-                  }}
-                  val level = volumePercent / 100f
-                  try {{ player?.setVolume(level, level) }} catch (_: Exception) {{ }}
-                  volumeProvider?.setCurrentVolume(volumePercent)
               }}
 
               private fun activateVolumeSession(initialVolume: Float) {{
@@ -910,7 +897,6 @@ jobs:
                   mediaSession?.isActive = false
                   mediaSession?.release()
                   mediaSession = null
-                  volumeProvider = null
                   super.onDestroy()
               }}
           }}
