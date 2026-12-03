@@ -39,7 +39,7 @@ jobs:
           from pathlib import Path
           gradle_files = [Path('android/app/build.gradle.kts'), Path('android/app/build.gradle')]
           gradle = next(p for p in gradle_files if p.exists()).read_text()
-          match = re.search(r'namespace\\s*=\\s*"([^"]+)"', gradle) or re.search(r'namespace\\s+"([^"]+)"', gradle)
+          match = re.search(r'namespace\s*=\s*"([^"]+)"', gradle) or re.search(r'namespace\s+"([^"]+)"', gradle)
           if not match:
               raise SystemExit('Could not determine Android namespace for compass bridge')
           package = match.group(1)
