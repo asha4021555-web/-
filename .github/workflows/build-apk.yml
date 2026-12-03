@@ -835,7 +835,11 @@ jobs:
                   session.setFlags(MediaSession.FLAG_HANDLES_TRANSPORT_CONTROLS or MediaSession.FLAG_HANDLES_MEDIA_BUTTONS)
                   // Use Android's real media stream so the hardware volume keys
                   // show and adjust the system Media volume during adhan/iqama.
-                  session.setPlaybackToLocal(AudioManager.STREAM_MUSIC)
+                  session.setPlaybackToLocal(
+                      AudioAttributes.Builder()
+                          .setLegacyStreamType(AudioManager.STREAM_MUSIC)
+                          .build()
+                  )
                   session.setPlaybackState(android.media.session.PlaybackState.Builder()
                       .setActions(android.media.session.PlaybackState.ACTION_PLAY or android.media.session.PlaybackState.ACTION_PAUSE)
                       .setState(android.media.session.PlaybackState.STATE_PLAYING, 0L, 1f)
