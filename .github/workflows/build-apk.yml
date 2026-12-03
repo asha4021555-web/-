@@ -814,11 +814,12 @@ jobs:
                   }} else if (action == restoreAction) {{
                       if (!prefs.getBoolean("active", false)) return
                       if (System.currentTimeMillis() < prefs.getLong("restore_at", 0L)) return
-                      audio.ringerMode = prefs.getInt("original_ringer", AudioManager.RINGER_MODE_NORMAL)
+                      // Always return to normal ring mode after the configured interval.
+                      audio.ringerMode = AudioManager.RINGER_MODE_NORMAL
                       prefs.edit().putBoolean("active", false).remove("restore_at").remove("original_ringer").apply()
                   }} else if (action == cancelAction) {{
                       if (prefs.getBoolean("active", false)) {{
-                          audio.ringerMode = prefs.getInt("original_ringer", AudioManager.RINGER_MODE_NORMAL)
+                          audio.ringerMode = AudioManager.RINGER_MODE_NORMAL
                       }}
                       prefs.edit().putBoolean("active", false).remove("restore_at").remove("original_ringer").apply()
                   }}
