@@ -812,9 +812,11 @@ jobs:
                       prefs.edit().putBoolean("active", true).putLong("restore_at", latestRestore).apply()
                       audio.ringerMode = AudioManager.RINGER_MODE_VIBRATE
                   }} else if (action == restoreAction) {{
-                      if (!prefs.getBoolean("active", false)) return
-                      if (System.currentTimeMillis() < prefs.getLong("restore_at", 0L)) return
-                      // Always return to normal ring mode after the configured interval.
+                      // Do not depend on the in-memory active flag: a missed start broadcast
+                      // must never leave the phone stuck in vibrate/silent mode.
+                      val latestRestore = prefs.getLong("restore_at", 0L)
+                      if (latestRestore > 0L && System.currentTimeMillis() < latestRestore) return
+                      // Every valid restore alarm returns the phone to normal ring mode.
                       audio.ringerMode = AudioManager.RINGER_MODE_NORMAL
                       prefs.edit().putBoolean("active", false).remove("restore_at").remove("original_ringer").apply()
                   }} else if (action == cancelAction) {{
