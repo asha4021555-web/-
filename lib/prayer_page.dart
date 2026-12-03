@@ -237,10 +237,12 @@ Future<void> _scheduleAlerts(Coordinates c, Map<String,int> iqamaDelays, String 
     'iqamaAudioPath': selectedIqamaAudioPath,
     'iqamaVolume': iqamaVolume,
   }).catchError((_) {});
+  // Do not hide scheduling failures: the UI must report them instead of
+  // claiming that automatic vibrate mode was successfully configured.
   await _adhanChannel.invokeMethod('scheduleSilence', {
     'starts': vibrateStartTimes,
     'restores': vibrateRestoreTimes,
-  }).catchError((_) {});
+  });
 }
 
 
@@ -1008,7 +1010,12 @@ class _QiblaPageState extends State<QiblaPage> {
       if(sample!=null)
        Padding(
         padding:const EdgeInsets.only(top:6),
-        child:Text(accuracyText,style:const TextStyle(fontSize:13,color:Colors.black54)),
+        child:Column(children:[
+          Text(accuracyText,style:const TextStyle(fontSize:13,color:Colors.black54)),
+          Text('قراءة الحساس: \${sample.magneticHeading.toStringAsFixed(1)}° مغناطيسي • \${sample.trueHeading?.toStringAsFixed(1)??'لا توجد قراءة شمال حقيقي'}° شمال حقيقي',style:const TextStyle(fontSize:11,color:Colors.black54)),
+          if(sample.errorDegrees!=null && sample.errorDegrees! >= 0)
+            Text('الخطأ المقدر للحساس: \${sample.errorDegrees!.toStringAsFixed(1)}°',style:const TextStyle(fontSize:11,color:Colors.black54)),
+        ]),
        ),
       Padding(
        padding:const EdgeInsets.only(top:4),
