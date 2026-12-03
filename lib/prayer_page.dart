@@ -182,7 +182,7 @@ Future<void> _syncPrayerTimesWidget(Coordinates coordinates, String methodKey) a
   } catch (_) { }
 }
 
-Future<void> _scheduleAlerts(Coordinates c, Map<String,int> iqamaDelays, String methodKey, String? selectedAudioPath, String? selectedIqamaAudioPath, double adhanVolume, double iqamaVolume, bool autoSilent, int silentBefore, int silentAfter) async {
+Future<void> _scheduleAlerts(Coordinates c, Map<String,int> iqamaDelays, String methodKey, String? selectedAudioPath, String? selectedIqamaAudioPath, double adhanVolume, double iqamaVolume) async {
   await _initAlerts();
   await _notifier.cancelAll();
   const details = NotificationDetails(android: AndroidNotificationDetails(
@@ -195,8 +195,6 @@ Future<void> _scheduleAlerts(Coordinates c, Map<String,int> iqamaDelays, String 
   const names = ['الفجر', 'الظهر', 'العصر', 'المغرب', 'العشاء'];
   final adhanTimes = <int>[];
   final iqamaTimes = <int>[];
-  final silentStartTimes = <int>[];
-  final silentRestoreTimes = <int>[];
   for (var day = 0; day < 7; day++) {
     final date = DateTime(now.year, now.month, now.day + day);
     for (var i = 0; i < prayers.length; i++) {
@@ -206,14 +204,6 @@ Future<void> _scheduleAlerts(Coordinates c, Map<String,int> iqamaDelays, String 
       final delay = iqamaDelays[prayerKey] ?? (i == 3 ? 5 : 10);
       final iqamaAt = at.add(Duration(minutes: delay));
       if (iqamaAt.isAfter(now)) iqamaTimes.add(iqamaAt.millisecondsSinceEpoch);
-      if (autoSilent) {
-        final silentAt = iqamaAt.subtract(Duration(minutes: silentBefore));
-        final restoreAt = iqamaAt.add(Duration(minutes: silentAfter));
-        if (restoreAt.isAfter(now)) {
-          silentStartTimes.add((silentAt.isAfter(now) ? silentAt : now.add(const Duration(seconds: 3))).millisecondsSinceEpoch);
-          silentRestoreTimes.add(restoreAt.millisecondsSinceEpoch);
-        }
-      }
       final events = [at.subtract(const Duration(minutes: 10)), at, iqamaAt];
       final labels = ['باقي 10 دقائق على صلاة ' + names[i], 'حان الآن وقت صلاة ' + names[i], 'موعد الإقامة لصلاة ' + names[i]];
       for (var kind = 0; kind < events.length; kind++) {
@@ -236,10 +226,6 @@ Future<void> _scheduleAlerts(Coordinates c, Map<String,int> iqamaDelays, String 
     'iqamaTimes': iqamaTimes,
     'iqamaAudioPath': selectedIqamaAudioPath,
     'iqamaVolume': iqamaVolume,
-  }).catchError((_) {});
-  await _adhanChannel.invokeMethod('scheduleSilence', {
-    'starts': silentStartTimes,
-    'restores': silentRestoreTimes,
   }).catchError((_) {});
 }
 
@@ -334,9 +320,6 @@ class _PrayerPageState extends State<PrayerPage> {
   bool loading=false,alerts=false;
   final Map<String,int> iqamaDelays={'fajr':10,'dhuhr':10,'asr':10,'maghrib':5,'isha':10};
   final Map<String,TextEditingController> iqamaControllers={};
-  bool autoSilent=false;
-  int silentBefore=2;
-  int silentAfter=5;
   double iqamaVolume=1.0;
   String? audioPath;
   String? iqamaAudioPath;
@@ -349,9 +332,6 @@ class _PrayerPageState extends State<PrayerPage> {
   Future<void> _loadSettings() async {
     final prefs=await SharedPreferences.getInstance();
     if(!mounted)return;
-    // The old default was 30 minutes after iqama, which made the phone seem stuck silent.
-    final oldSilentAfter=prefs.getInt('prayer_silent_after');
-    if(oldSilentAfter==null||oldSilentAfter==30) await prefs.setInt('prayer_silent_after',5);
     final lat=prefs.getDouble('prayer_latitude'),lon=prefs.getDouble('prayer_longitude');
     setState((){
       coordinates=lat!=null&&lon!=null?Coordinates(lat,lon):null;
@@ -359,9 +339,6 @@ class _PrayerPageState extends State<PrayerPage> {
       methodKey=prefs.getString('calculation_method')??'egyptian';
       alerts=prefs.getBool('prayer_alerts')??false;
       for(final key in iqamaDelays.keys){iqamaDelays[key]=prefs.getInt('iqama_delay_$key')??(key=='maghrib'?5:10);iqamaControllers[key]!.text=iqamaDelays[key].toString();}
-      autoSilent=prefs.getBool('prayer_auto_silent')??false;
-      silentBefore=prefs.getInt('prayer_silent_before')??2;
-      silentAfter=prefs.getInt('prayer_silent_after')??5;
       iqamaVolume=(prefs.getDouble('iqama_volume')??1.0).clamp(0.0,1.0).toDouble();
       adhanVolume=(prefs.getDouble('adhan_volume')??1.0).clamp(0.0,1.0).toDouble();
       volumeButtonAction=prefs.getString('adhan_volume_button_action')??'lower';
@@ -548,7 +525,7 @@ class _PrayerPageState extends State<PrayerPage> {
   Future<void> _refresh() async {
     final c=coordinates;
     if(c==null)return;
-    await _scheduleAlerts(c,iqamaDelays,methodKey,audioPath,iqamaAudioPath,adhanVolume,iqamaVolume,autoSilent,silentBefore,silentAfter);
+    await _scheduleAlerts(c,iqamaDelays,methodKey,audioPath,iqamaAudioPath,adhanVolume,iqamaVolume);
   }
   Future<void> _toggle(bool value) async {
     if(value&&coordinates==null){await _locate();if(coordinates==null)return;}
@@ -559,7 +536,7 @@ class _PrayerPageState extends State<PrayerPage> {
     if(value){
       try{await _refresh();_msg('تم ضبط التنبيهات للأيام السبعة القادمة.');}
       catch(e){setState(()=>alerts=false);_msg('تعذر ضبط التنبيهات: '+e.toString());}
-    }else{await _notifier.cancelAll();await _adhanChannel.invokeMethod('cancelAdhan').catchError((_) {});await _adhanChannel.invokeMethod('stopPlayback').catchError((_) {});await _adhanChannel.invokeMethod('scheduleSilence',{'starts':<int>[],'restores':<int>[]}).catchError((_) {});_msg('تم إيقاف التنبيهات والأذان الجاري، وإعادة وضع الصوت السابق إن كان الصامت التلقائي مفعّلًا.');}
+    }else{await _notifier.cancelAll();await _adhanChannel.invokeMethod('cancelAdhan').catchError((_) {});await _adhanChannel.invokeMethod('stopPlayback').catchError((_) {});_msg('تم إيقاف التنبيهات والأذان الجاري.');}
   }
   Future<void> _setAdhanVolume(double value) async {
     final volume = value.clamp(0.0,1.0).toDouble();
@@ -587,20 +564,6 @@ class _PrayerPageState extends State<PrayerPage> {
     if(!mounted)return;
     setState(()=>iqamaDelays[key]=value);
     iqamaControllers[key]!.text=value.toString();
-    if(alerts)await _refresh();
-  }
-  Future<void> _setAutoSilent(bool value) async {
-    final prefs=await SharedPreferences.getInstance();
-    await prefs.setBool('prayer_auto_silent',value);
-    if(!mounted)return;
-    setState(()=>autoSilent=value);
-    if(alerts)await _refresh();
-  }
-  Future<void> _setSilentTiming({int? before,int? after}) async {
-    final prefs=await SharedPreferences.getInstance();
-    if(before!=null){silentBefore=before;await prefs.setInt('prayer_silent_before',before);}
-    if(after!=null){silentAfter=after;await prefs.setInt('prayer_silent_after',after);}
-    if(mounted)setState((){});
     if(alerts)await _refresh();
   }
   Future<void> _setIqamaVolume(double value) async {
@@ -792,12 +755,6 @@ class _PrayerPageState extends State<PrayerPage> {
             Expanded(child:SizedBox(height:48,child:TextField(controller:iqamaControllers[entry.$1],keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'أو اكتب بالدقائق',isDense:true),onSubmitted:(v){final n=int.tryParse(v);if(n!=null)_setIqamaDelay(entry.$1,n);}))),
           ])),
         const Divider(height:24),
-        SwitchListTile(contentPadding:EdgeInsets.zero,title:const Text('كتم الرنين والإشعارات قبل الإقامة'),subtitle:const Text('يكتم الرنين والإشعارات فقط من غير تشغيل عدم الإزعاج، ثم يرجع مستواهما تلقائيًا.'),value:autoSilent,onChanged:_setAutoSilent),
-        if(autoSilent) ...[
-          Row(children:[const Expanded(child:Text('الصامت قبل الإقامة')),DropdownButton<int>(value:silentBefore,items:[1,2,3,5].map((v)=>DropdownMenuItem(value:v,child:Text('$v دقيقة'))).toList(),onChanged:(v)=>v==null?null:_setSilentTiming(before:v))]),
-          Row(children:[const Expanded(child:Text('إعادة الصوت بعد الإقامة')),DropdownButton<int>(value:silentAfter,items:({1,2,3,5,10,15,20,30,45,60,silentAfter}.toList()..sort()).map((v)=>DropdownMenuItem(value:v,child:Text('$v دقيقة'))).toList(),onChanged:(v)=>v==null?null:_setSilentTiming(after:v))]),
-          
-        ],
       ]))),
       Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
         const Text('صوت الأذان',style:TextStyle(fontWeight:FontWeight.bold,fontSize:19,color:_green)),
