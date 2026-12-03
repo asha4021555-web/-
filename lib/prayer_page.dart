@@ -1012,9 +1012,9 @@ class _QiblaPageState extends State<QiblaPage> {
         padding:const EdgeInsets.only(top:6),
         child:Column(children:[
           Text(accuracyText,style:const TextStyle(fontSize:13,color:Colors.black54)),
-          Text('قراءة الحساس: \${sample.magneticHeading.toStringAsFixed(1)}° مغناطيسي • \${sample.trueHeading?.toStringAsFixed(1)??'لا توجد قراءة شمال حقيقي'}° شمال حقيقي',style:const TextStyle(fontSize:11,color:Colors.black54)),
+          Text('قراءة الحساس: ${sample.magneticHeading.toStringAsFixed(1)}° مغناطيسي • ${sample.trueHeading?.toStringAsFixed(1)??'لا توجد قراءة شمال حقيقي'}° شمال حقيقي',style:const TextStyle(fontSize:11,color:Colors.black54)),
           if(sample.errorDegrees!=null && sample.errorDegrees! >= 0)
-            Text('الخطأ المقدر للحساس: \${sample.errorDegrees!.toStringAsFixed(1)}°',style:const TextStyle(fontSize:11,color:Colors.black54)),
+            Text('الخطأ المقدر للحساس: ${sample.errorDegrees!.toStringAsFixed(1)}°',style:const TextStyle(fontSize:11,color:Colors.black54)),
         ]),
        ),
       Padding(
