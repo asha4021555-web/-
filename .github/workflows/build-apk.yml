@@ -794,7 +794,6 @@ jobs:
           class AdhanPlaybackService : Service() {{
               private var player: MediaPlayer? = null
               private var mediaSession: MediaSession? = null
-              private var volumeProvider: VolumeProvider? = null
               private var volumePercent: Int = 100
               private var lastVolumeDownAt: Long = 0L
               override fun onBind(intent: Intent?): IBinder? = null
@@ -830,11 +829,9 @@ jobs:
                   volumePercent = (initialVolume * 100).toInt().coerceIn(0, 100)
                   val session = MediaSession(this, "NoorIslamAdhan")
                   session.setFlags(MediaSession.FLAG_HANDLES_TRANSPORT_CONTROLS or MediaSession.FLAG_HANDLES_MEDIA_BUTTONS)
-                  val provider = object : VolumeProvider(VolumeProvider.VOLUME_CONTROL_RELATIVE, 100, volumePercent) {{
-                      override fun onAdjustVolume(direction: Int) {{ handleVolumeButton(direction) }}
-                  }}
-                  volumeProvider = provider
-                  session.setPlaybackToRemote(provider)
+                  // Use Android's real media stream so the hardware volume keys
+                  // show and adjust the system Media volume during adhan/iqama.
+                  session.setPlaybackToLocal(AudioManager.STREAM_MUSIC)
                   session.setPlaybackState(android.media.session.PlaybackState.Builder()
                       .setActions(android.media.session.PlaybackState.ACTION_PLAY or android.media.session.PlaybackState.ACTION_PAUSE)
                       .setState(android.media.session.PlaybackState.STATE_PLAYING, 0L, 1f)
@@ -847,7 +844,6 @@ jobs:
                   if (intent?.action == "com.nooralislam.SET_VOLUME") {{
                       val newVolume = (intent.getFloatExtra("volume", 1f)).coerceIn(0f, 1f)
                       volumePercent = (newVolume * 100).toInt()
-                      volumeProvider?.setCurrentVolume(volumePercent)
                       val currentPlayer = player
                       if (currentPlayer != null) {{
                           try {{ currentPlayer.setVolume(newVolume, newVolume) }} catch (_: IllegalStateException) {{ }}
