@@ -810,22 +810,53 @@ class _QiblaPageState extends State<QiblaPage> {
  String? error;
  String _locationName='الموقع المحفوظ';
  bool loading=false;
+ TrueCompass? _compass;
 
  Future<void> _calculate() async {
-  if(mounted) setState(() { loading=true; error=null; });
+  setState(() { loading=true; error=null; });
+  TrueCompass? nextCompass;
   try {
    final coordinates=await _configuredCoordinates();
    final prefs=await SharedPreferences.getInstance();
    final locationName=prefs.getString('prayer_city')??'الموقع الحالي';
    final bearing=Qibla(coordinates).direction;
-   if(!mounted) return;
+   nextCompass=TrueCompass(
+    options: CompassOptions(
+     location: CompassLocation(
+      latitude: coordinates.latitude,
+      longitude: coordinates.longitude,
+     ),
+     updateInterval: const Duration(milliseconds: 100),
+     smoothing: const CompassSmoothing.circularAverage(window: 8),
+     compensateScreenOrientation: true,
+    ),
+   );
+   final availability=await nextCompass.checkAvailability().timeout(const Duration(seconds: 6));
+   if(availability!=CompassAvailability.available) {
+    await nextCompass.dispose();
+    nextCompass=null;
+    throw Exception(
+     availability==CompassAvailability.noSensor
+      ? 'حساس البوصلة غير موجود أو غير مدعوم في هذا الهاتف.'
+      : 'تعذر تشغيل حساس البوصلة: ${availability.name}',
+    );
+   }
+   if(!mounted) {
+    await nextCompass.dispose();
+    return;
+   }
+   final previous=_compass;
    setState(() {
     qibla=bearing;
     _locationName=locationName;
+    _compass=nextCompass;
     loading=false;
     error=null;
    });
+   nextCompass=null;
+   if(previous!=null) unawaited(previous.dispose());
   } catch(e) {
+   if(nextCompass!=null) await nextCompass.dispose();
    if(!mounted) return;
    setState(() {
     error=e.toString().replaceFirst('Exception: ','');
@@ -839,15 +870,46 @@ class _QiblaPageState extends State<QiblaPage> {
   _calculate();
  }
 
+ @override void dispose() {
+  final compass=_compass;
+  if(compass!=null) unawaited(compass.dispose());
+  super.dispose();
+ }
+
  @override Widget build(BuildContext context) {
-  return StreamBuilder<CompassEvent>(
-   stream:FlutterCompass.events,
+  final compass=_compass;
+  if(compass==null) {
+   return Center(child:Padding(
+    padding:const EdgeInsets.all(24),
+    child:Column(mainAxisSize:MainAxisSize.min,children:[
+     if(loading) const CircularProgressIndicator() else const Icon(Icons.explore,size:54,color:_green),
+     const SizedBox(height:12),
+     Text(error??'جارٍ تشغيل البوصلة وتحديد اتجاه القبلة...'),
+     const SizedBox(height:12),
+     OutlinedButton.icon(
+      onPressed:loading?null:_calculate,
+      icon:const Icon(Icons.refresh),
+      label:const Text('إعادة المحاولة'),
+     ),
+    ]),
+   ));
+  }
+  return StreamBuilder<CompassHeading>(
+   stream:compass.headings,
    builder:(context,snapshot) {
-    final heading=snapshot.data?.heading;
+    final sample=snapshot.data;
+    final heading=sample?.bestHeading;
     final available=heading!=null;
     final angle=qibla==null||heading==null
-     ? 0.0
-     : (qibla!-heading)*math.pi/180;
+      ? 0.0
+      : (qibla!-heading)*math.pi/180;
+    final accuracyText=switch(sample?.accuracy) {
+     CompassAccuracy.high=>'دقة الحساس: عالية',
+     CompassAccuracy.medium=>'دقة الحساس: متوسطة',
+     CompassAccuracy.low=>'دقة الحساس: ضعيفة',
+     CompassAccuracy.unreliable=>'قراءة الحساس غير موثوقة',
+     _=>'جارٍ تحديد دقة الحساس',
+    };
     return Center(child:SingleChildScrollView(
      padding:const EdgeInsets.all(20),
      child:Column(mainAxisSize:MainAxisSize.min,children:[
@@ -865,44 +927,61 @@ class _QiblaPageState extends State<QiblaPage> {
        ),
        const Positioned(top:12,child:Text('شمال',style:TextStyle(fontWeight:FontWeight.bold,color:_green))),
        const Positioned(bottom:12,child:Text('جنوب',style:TextStyle(color:Colors.black54))),
+       // Physical compass labels: east is on the screen's right, west on its left.
        const Positioned(right:12,child:Text('شرق',style:TextStyle(color:Colors.black54))),
        const Positioned(left:12,child:Text('غرب',style:TextStyle(color:Colors.black54))),
-       Transform.rotate(
-        angle:qibla==null?0.0:(available?angle:qibla!*math.pi/180),
-        child:const Icon(
-         Icons.navigation,
-         size:150,
-         color:Color(0xFFB3261E),
-         semanticLabel:'اتجاه القبلة',
+       if(qibla!=null&&available)
+        Transform.rotate(
+         angle:angle,
+         child:const Icon(Icons.navigation,size:145,color:Color(0xFFB3261E)),
         ),
-       ),
+       if(qibla==null||!available)
+        const Icon(Icons.explore,size:110,color:Colors.black26),
        const CircleAvatar(radius:7,backgroundColor:_green),
-       if(qibla!=null)
-        const Positioned(
-         bottom:48,
-         child:Text(
-          'اتجاه القبلة',
-          style:TextStyle(color:Color(0xFFB3261E),fontWeight:FontWeight.bold),
-         ),
-        ),
+       if(qibla!=null&&available)
+        const Positioned(bottom:48,child:Text('اتجاه القبلة',style:TextStyle(color:Color(0xFFB3261E),fontWeight:FontWeight.bold))),
       ])),
       const SizedBox(height:14),
       if(heading!=null)
-       Text('اتجاه الهاتف: ${heading.toStringAsFixed(0)}° • القبلة: ${qibla?.toStringAsFixed(0)??'--'}°',style:const TextStyle(fontWeight:FontWeight.w600)),
-      if(!available)
-       const Text(
-        'حساس البوصلة غير متاح حاليًا؛ السهم الأحمر يوضح اتجاه القبلة بالنسبة للشمال، وقد لا يتتبع دوران الهاتف حتى تعمل قراءة الحساس.',
-        textAlign:TextAlign.center,
-        style:TextStyle(color:Colors.deepOrange,fontSize:12),
+       Text(
+        'اتجاه الهاتف: ${heading.toStringAsFixed(0)}° • القبلة: ${qibla?.toStringAsFixed(0)??'--'}°',
+        style:const TextStyle(fontWeight:FontWeight.w600),
+       ),
+      if(sample!=null)
+       Padding(
+        padding:const EdgeInsets.only(top:6),
+        child:Text(accuracyText,style:const TextStyle(fontSize:13,color:Colors.black54)),
+       ),
+      Padding(
+       padding:const EdgeInsets.only(top:4),
+       child:Text('الموقع المستخدم: $_locationName',style:const TextStyle(fontSize:12,color:Colors.black54)),
+      ),
+      if(sample?.needsCalibration==true)
+       Container(
+        margin:const EdgeInsets.only(top:10),
+        padding:const EdgeInsets.all(12),
+        decoration:BoxDecoration(color:const Color(0xFFFFF3CD),borderRadius:BorderRadius.circular(10)),
+        child:const Text(
+         'عاير البوصلة: حرّك الهاتف في الهواء على شكل رقم 8 عدة مرات، وابتعد عن المعادن والمغناطيس والجرابات المغناطيسية.',
+         textAlign:TextAlign.center,
+         style:TextStyle(color:Color(0xFF765400),height:1.5),
+        ),
        ),
       if(snapshot.hasError)
        Text('خطأ في حساس البوصلة: ${snapshot.error}',textAlign:TextAlign.center,style:const TextStyle(color:Colors.red)),
       if(error!=null)
        Text(error!,textAlign:TextAlign.center,style:const TextStyle(color:Colors.red)),
-      Padding(padding:const EdgeInsets.only(top:4),child:Text('الموقع المستخدم: $_locationName',style:const TextStyle(fontSize:12,color:Colors.black54))),
       const SizedBox(height:12),
-      OutlinedButton.icon(onPressed:loading?null:_calculate,icon:const Icon(Icons.my_location),label:const Text('إعادة حساب اتجاه القبلة')),
-      const Text('أمسك الهاتف بشكل أفقي وحرّكه ببطء، وابتعد عن المعادن والمغناطيس.',textAlign:TextAlign.center,style:TextStyle(fontSize:12,color:Colors.black54,height:1.5)),
+      OutlinedButton.icon(
+       onPressed:loading?null:_calculate,
+       icon:const Icon(Icons.my_location),
+       label:const Text('إعادة حساب اتجاه القبلة'),
+      ),
+      const Text(
+       'أمسك الهاتف بشكل أفقي وحرّكه ببطء. تم تصحيح الاتجاه إلى الشمال الحقيقي وتنعيم اهتزاز قراءة الحساس.',
+       textAlign:TextAlign.center,
+       style:TextStyle(fontSize:12,color:Colors.black54,height:1.5),
+      ),
      ]),
     ));
    },
