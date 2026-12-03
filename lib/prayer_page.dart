@@ -182,7 +182,7 @@ Future<void> _syncPrayerTimesWidget(Coordinates coordinates, String methodKey) a
   } catch (_) { }
 }
 
-Future<void> _scheduleAlerts(Coordinates c, Map<String,int> iqamaDelays, String methodKey, String? selectedAudioPath, String? selectedIqamaAudioPath, double adhanVolume, double iqamaVolume) async {
+Future<void> _scheduleAlerts(Coordinates c, Map<String,int> iqamaDelays, String methodKey, String? selectedAudioPath, String? selectedIqamaAudioPath, double adhanVolume, double iqamaVolume, bool autoVibrate, int vibrateBefore, int vibrateAfter) async {
   await _initAlerts();
   await _notifier.cancelAll();
   const details = NotificationDetails(android: AndroidNotificationDetails(
@@ -195,6 +195,8 @@ Future<void> _scheduleAlerts(Coordinates c, Map<String,int> iqamaDelays, String 
   const names = ['الفجر', 'الظهر', 'العصر', 'المغرب', 'العشاء'];
   final adhanTimes = <int>[];
   final iqamaTimes = <int>[];
+  final vibrateStartTimes = <int>[];
+  final vibrateRestoreTimes = <int>[];
   for (var day = 0; day < 7; day++) {
     final date = DateTime(now.year, now.month, now.day + day);
     for (var i = 0; i < prayers.length; i++) {
@@ -204,6 +206,14 @@ Future<void> _scheduleAlerts(Coordinates c, Map<String,int> iqamaDelays, String 
       final delay = iqamaDelays[prayerKey] ?? (i == 3 ? 5 : 10);
       final iqamaAt = at.add(Duration(minutes: delay));
       if (iqamaAt.isAfter(now)) iqamaTimes.add(iqamaAt.millisecondsSinceEpoch);
+      if (autoVibrate) {
+        final vibrateAt = iqamaAt.subtract(Duration(minutes: vibrateBefore));
+        final restoreAt = iqamaAt.add(Duration(minutes: vibrateAfter));
+        if (restoreAt.isAfter(now)) {
+          vibrateStartTimes.add((vibrateAt.isAfter(now) ? vibrateAt : now.add(const Duration(seconds: 3))).millisecondsSinceEpoch);
+          vibrateRestoreTimes.add(restoreAt.millisecondsSinceEpoch);
+        }
+      }
       final events = [at.subtract(const Duration(minutes: 10)), at, iqamaAt];
       final labels = ['باقي 10 دقائق على صلاة ' + names[i], 'حان الآن وقت صلاة ' + names[i], 'موعد الإقامة لصلاة ' + names[i]];
       for (var kind = 0; kind < events.length; kind++) {
@@ -226,6 +236,10 @@ Future<void> _scheduleAlerts(Coordinates c, Map<String,int> iqamaDelays, String 
     'iqamaTimes': iqamaTimes,
     'iqamaAudioPath': selectedIqamaAudioPath,
     'iqamaVolume': iqamaVolume,
+  }).catchError((_) {});
+  await _adhanChannel.invokeMethod('scheduleSilence', {
+    'starts': vibrateStartTimes,
+    'restores': vibrateRestoreTimes,
   }).catchError((_) {});
 }
 
@@ -312,12 +326,16 @@ class PrayerPage extends StatefulWidget {
   const PrayerPage({super.key});
   @override State<PrayerPage> createState() => _PrayerPageState();
 }
-class _PrayerPageState extends State<PrayerPage> {
+class _PrayerPageState extends State<PrayerPage> with WidgetsBindingObserver {
   Coordinates? coordinates;
   String cityName='الموقع الحالي';
   String methodKey='egyptian';
   String? error;
   bool loading=false,alerts=false;
+  bool autoVibrate=false;
+  int vibrateBefore=2;
+  int vibrateAfter=5;
+  bool hasNotificationPolicyAccess=false;
   final Map<String,int> iqamaDelays={'fajr':10,'dhuhr':10,'asr':10,'maghrib':5,'isha':10};
   final Map<String,TextEditingController> iqamaControllers={};
   double iqamaVolume=1.0;
@@ -328,7 +346,8 @@ class _PrayerPageState extends State<PrayerPage> {
   bool downloadingHaram=false;
   final AudioPlayer audioPlayer=AudioPlayer();
 
-  @override void initState(){super.initState();for(final key in ['fajr','dhuhr','asr','maghrib','isha']){iqamaControllers[key]=TextEditingController(text:iqamaDelays[key].toString());}_loadSettings();}
+  @override void initState(){super.initState();WidgetsBinding.instance.addObserver(this);for(final key in ['fajr','dhuhr','asr','maghrib','isha']){iqamaControllers[key]=TextEditingController(text:iqamaDelays[key].toString());}_loadSettings();}
+  @override void didChangeAppLifecycleState(AppLifecycleState state){if(state==AppLifecycleState.resumed)_updateVibratePermission();}
   Future<void> _loadSettings() async {
     final prefs=await SharedPreferences.getInstance();
     if(!mounted)return;
@@ -338,6 +357,9 @@ class _PrayerPageState extends State<PrayerPage> {
       cityName=prefs.getString('prayer_city')??'الموقع الحالي';
       methodKey=prefs.getString('calculation_method')??'egyptian';
       alerts=prefs.getBool('prayer_alerts')??false;
+      autoVibrate=prefs.getBool('prayer_auto_silent')??false;
+      vibrateBefore=prefs.getInt('prayer_silent_before')??2;
+      vibrateAfter=prefs.getInt('prayer_silent_after')??5;
       for(final key in iqamaDelays.keys){iqamaDelays[key]=prefs.getInt('iqama_delay_$key')??(key=='maghrib'?5:10);iqamaControllers[key]!.text=iqamaDelays[key].toString();}
       iqamaVolume=(prefs.getDouble('iqama_volume')??1.0).clamp(0.0,1.0).toDouble();
       adhanVolume=(prefs.getDouble('adhan_volume')??1.0).clamp(0.0,1.0).toDouble();
@@ -351,6 +373,7 @@ class _PrayerPageState extends State<PrayerPage> {
       final savedIqamaAudio=prefs.getString('iqama_audio_path');
       iqamaAudioPath=savedIqamaAudio!=null && File(savedIqamaAudio).existsSync() ? savedIqamaAudio : null;
     });
+    await _updateVibratePermission();
     if (coordinates == null) {
       await _locate();
     }
@@ -525,7 +548,35 @@ class _PrayerPageState extends State<PrayerPage> {
   Future<void> _refresh() async {
     final c=coordinates;
     if(c==null)return;
-    await _scheduleAlerts(c,iqamaDelays,methodKey,audioPath,iqamaAudioPath,adhanVolume,iqamaVolume);
+    await _scheduleAlerts(c,iqamaDelays,methodKey,audioPath,iqamaAudioPath,adhanVolume,iqamaVolume,autoVibrate,vibrateBefore,vibrateAfter);
+  }
+  Future<void> _updateVibratePermission() async {
+    var granted=false;
+    try { granted=await _adhanChannel.invokeMethod<bool>('hasNotificationPolicyAccess')??false; } catch (_) {}
+    final wasGranted=hasNotificationPolicyAccess;
+    if(mounted && granted!=hasNotificationPolicyAccess)setState(()=>hasNotificationPolicyAccess=granted);
+    if(granted && !wasGranted && alerts && autoVibrate) await _refresh();
+  }
+  Future<void> _requestVibratePermission() async {
+    try {
+      await _adhanChannel.invokeMethod('requestNotificationPolicyAccess');
+      _msg('افتح إعدادات صلاحية التطبيق واسمح بالتحكم في وضع الرنين. التطبيق سيستخدم الاهتزاز فقط، وليس عدم الإزعاج.');
+    } catch(e) { _msg('تعذر فتح إعداد الصلاحية: $e'); }
+  }
+  Future<void> _setAutoVibrate(bool value) async {
+    final prefs=await SharedPreferences.getInstance();
+    await prefs.setBool('prayer_auto_silent',value);
+    if(!mounted)return;
+    setState(()=>autoVibrate=value);
+    if(alerts) await _refresh();
+    if(!value) await _adhanChannel.invokeMethod('scheduleSilence',{'starts':<int>[],'restores':<int>[]}).catchError((_) {});
+  }
+  Future<void> _setVibrateTiming({int? before,int? after}) async {
+    final prefs=await SharedPreferences.getInstance();
+    if(before!=null){vibrateBefore=before;await prefs.setInt('prayer_silent_before',before);}
+    if(after!=null){vibrateAfter=after;await prefs.setInt('prayer_silent_after',after);}
+    if(mounted)setState((){});
+    if(alerts)await _refresh();
   }
   Future<void> _toggle(bool value) async {
     if(value&&coordinates==null){await _locate();if(coordinates==null)return;}
@@ -536,7 +587,7 @@ class _PrayerPageState extends State<PrayerPage> {
     if(value){
       try{await _refresh();_msg('تم ضبط التنبيهات للأيام السبعة القادمة.');}
       catch(e){setState(()=>alerts=false);_msg('تعذر ضبط التنبيهات: '+e.toString());}
-    }else{await _notifier.cancelAll();await _adhanChannel.invokeMethod('cancelAdhan').catchError((_) {});await _adhanChannel.invokeMethod('stopPlayback').catchError((_) {});_msg('تم إيقاف التنبيهات والأذان الجاري.');}
+    }else{await _notifier.cancelAll();await _adhanChannel.invokeMethod('cancelAdhan').catchError((_) {});await _adhanChannel.invokeMethod('stopPlayback').catchError((_) {});await _adhanChannel.invokeMethod('scheduleSilence',{'starts':<int>[],'restores':<int>[]}).catchError((_) {});_msg('تم إيقاف التنبيهات والأذان الجاري.');}
   }
   Future<void> _setAdhanVolume(double value) async {
     final volume = value.clamp(0.0,1.0).toDouble();
@@ -687,7 +738,7 @@ class _PrayerPageState extends State<PrayerPage> {
     _msg('تم إلغاء صوت الإقامة المخصص.');
   }
   void _msg(String s){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(s)));}
-  @override void dispose(){for(final c in iqamaControllers.values){c.dispose();}audioPlayer.dispose();super.dispose();}
+  @override void dispose(){WidgetsBinding.instance.removeObserver(this);for(final c in iqamaControllers.values){c.dispose();}audioPlayer.dispose();super.dispose();}
 
   @override Widget build(BuildContext context){
     final today=DateTime.now();
@@ -755,6 +806,13 @@ class _PrayerPageState extends State<PrayerPage> {
             Expanded(child:SizedBox(height:48,child:TextField(controller:iqamaControllers[entry.$1],keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'أو اكتب بالدقائق',isDense:true),onSubmitted:(v){final n=int.tryParse(v);if(n!=null)_setIqamaDelay(entry.$1,n);}))),
           ])),
         const Divider(height:24),
+        SwitchListTile(contentPadding:EdgeInsets.zero,title:const Text('تحويل الهاتف إلى وضع الاهتزاز قبل الإقامة'),subtitle:const Text('يهتز الهاتف قبل الإقامة بالمدة المحددة، ثم يعود لوضع الرنين السابق بعدها.'),value:autoVibrate,onChanged:_setAutoVibrate),
+        if(autoVibrate) ...[
+          Row(children:[const Expanded(child:Text('بدء الاهتزاز قبل الإقامة')),DropdownButton<int>(value:vibrateBefore,items:({1,2,3,5,10,15,20,30,40,vibrateBefore}.toList()..sort()).map((v)=>DropdownMenuItem(value:v,child:Text('$v دقيقة'))).toList(),onChanged:(v)=>v==null?null:_setVibrateTiming(before:v))]),
+          Row(children:[const Expanded(child:Text('الرجوع لوضع الرنين بعد الإقامة')),DropdownButton<int>(value:vibrateAfter,items:({1,2,3,5,10,15,20,30,40,vibrateAfter}.toList()..sort()).map((v)=>DropdownMenuItem(value:v,child:Text('$v دقيقة'))).toList(),onChanged:(v)=>v==null?null:_setVibrateTiming(after:v))]),
+          Text(hasNotificationPolicyAccess?'صلاحية التحكم في وضع الرنين مفعّلة':'يلزم منح صلاحية خاصة من أندرويد لتغيير وضع الرنين تلقائيًا.',style:TextStyle(fontSize:12,color:hasNotificationPolicyAccess?_green:Colors.deepOrange)),
+          if(!hasNotificationPolicyAccess) OutlinedButton.icon(onPressed:_requestVibratePermission,icon:const Icon(Icons.vibration),label:const Text('منح صلاحية وضع الاهتزاز')),
+        ],
       ]))),
       Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
         const Text('صوت الأذان',style:TextStyle(fontWeight:FontWeight.bold,fontSize:19,color:_green)),
