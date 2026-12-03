@@ -658,19 +658,53 @@ jobs:
                                   if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                                   result.success(true)
                               }}
+                              "hasNotificationPolicyAccess" -> {{
+                                  val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                                  result.success(Build.VERSION.SDK_INT < Build.VERSION_CODES.M || notificationManager.isNotificationPolicyAccessGranted)
+                              }}
+                              "requestNotificationPolicyAccess" -> {{
+                                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {{
+                                      startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                                  }}
+                                  result.success(true)
+                              }}
                               "scheduleSilence" -> {{
-                                  // Legacy compatibility: cancel old automatic-silence alarms only.
-                                  // Never change ring, notification, or DND volumes.
-                                  val manager = getSystemService(Context.ALARM_SERVICE) as AlarmManager
-                                  for (id in 4500..4569) {{
-                                      val old = PendingIntent.getBroadcast(this, id, Intent(this, PrayerModeReceiver::class.java).setAction(packageName + ".SILENCE_START"), PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE)
-                                      if (old != null) manager.cancel(old)
-                                  }}
-                                  for (id in 4600..4669) {{
-                                      val old = PendingIntent.getBroadcast(this, id, Intent(this, PrayerModeReceiver::class.java).setAction(packageName + ".SILENCE_RESTORE"), PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE)
-                                      if (old != null) manager.cancel(old)
-                                  }}
-                                  result.success(false)
+                                  try {{
+                                      val starts = call.argument<List<Number>>("starts") ?: emptyList()
+                                      val restores = call.argument<List<Number>>("restores") ?: emptyList()
+                                      val manager = getSystemService(Context.ALARM_SERVICE) as AlarmManager
+                                      for (id in 4500..4569) {{
+                                          val old = PendingIntent.getBroadcast(this, id, Intent(this, PrayerModeReceiver::class.java).setAction(packageName + ".SILENCE_START"), PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE)
+                                          if (old != null) manager.cancel(old)
+                                      }}
+                                      for (id in 4600..4669) {{
+                                          val old = PendingIntent.getBroadcast(this, id, Intent(this, PrayerModeReceiver::class.java).setAction(packageName + ".SILENCE_RESTORE"), PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE)
+                                          if (old != null) manager.cancel(old)
+                                      }}
+                                      starts.forEachIndexed {{ index, timestamp ->
+                                          val restoreAt = restores.getOrNull(index)?.toLong() ?: timestamp.toLong() + 30 * 60 * 1000L
+                                          if (timestamp.toLong() > System.currentTimeMillis()) {{
+                                              val intent = Intent(this, PrayerModeReceiver::class.java)
+                                                  .setAction(packageName + ".SILENCE_START")
+                                                  .putExtra("restore_at", restoreAt)
+                                              val pending = PendingIntent.getBroadcast(this, 4500 + index, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+                                              if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, timestamp.toLong(), pending)
+                                              else manager.setExact(AlarmManager.RTC_WAKEUP, timestamp.toLong(), pending)
+                                          }}
+                                      }}
+                                      restores.forEachIndexed {{ index, timestamp ->
+                                          if (timestamp.toLong() > System.currentTimeMillis()) {{
+                                              val intent = Intent(this, PrayerModeReceiver::class.java).setAction(packageName + ".SILENCE_RESTORE")
+                                              val pending = PendingIntent.getBroadcast(this, 4600 + index, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+                                              if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, timestamp.toLong(), pending)
+                                              else manager.setExact(AlarmManager.RTC_WAKEUP, timestamp.toLong(), pending)
+                                          }}
+                                      }}
+                                      if (starts.isEmpty() && restores.isEmpty()) {{
+                                          sendBroadcast(Intent(this, PrayerModeReceiver::class.java).setAction(packageName + ".SILENCE_CANCEL"))
+                                      }}
+                                      result.success(true)
+                                  }} catch (error: Exception) {{ result.error("VIBRATE_SCHEDULE", error.message, null) }}
                               }}
                               "scheduleAdhan" -> {{
                                   try {{
@@ -752,10 +786,43 @@ jobs:
           import android.content.Context
           import android.content.Intent
 
-          // Kept only to safely absorb legacy scheduled broadcasts from older app versions.
-          // This receiver intentionally never changes device volume or Do Not Disturb.
+          import android.app.NotificationManager
+          import android.media.AudioManager
+          import android.os.Build
+
           class PrayerModeReceiver : BroadcastReceiver() {{
-              override fun onReceive(context: Context, intent: Intent) {{ }}
+              override fun onReceive(context: Context, intent: Intent) {{
+                  val action = intent.action ?: return
+                  val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+                  val prefs = context.getSharedPreferences("noor_prayer_mode", Context.MODE_PRIVATE)
+                  val startAction = context.packageName + ".SILENCE_START"
+                  val restoreAction = context.packageName + ".SILENCE_RESTORE"
+                  val cancelAction = context.packageName + ".SILENCE_CANCEL"
+
+                  if (action == startAction) {{
+                      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {{
+                          val policy = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                          if (!policy.isNotificationPolicyAccessGranted) return
+                      }}
+                      if (!prefs.getBoolean("active", false)) {{
+                          prefs.edit().putInt("original_ringer", audio.ringerMode).apply()
+                      }}
+                      val requestedRestore = intent.getLongExtra("restore_at", System.currentTimeMillis() + 30 * 60 * 1000L)
+                      val latestRestore = maxOf(prefs.getLong("restore_at", 0L), requestedRestore)
+                      prefs.edit().putBoolean("active", true).putLong("restore_at", latestRestore).apply()
+                      audio.ringerMode = AudioManager.RINGER_MODE_VIBRATE
+                  }} else if (action == restoreAction) {{
+                      if (!prefs.getBoolean("active", false)) return
+                      if (System.currentTimeMillis() < prefs.getLong("restore_at", 0L)) return
+                      audio.ringerMode = prefs.getInt("original_ringer", AudioManager.RINGER_MODE_NORMAL)
+                      prefs.edit().putBoolean("active", false).remove("restore_at").remove("original_ringer").apply()
+                  }} else if (action == cancelAction) {{
+                      if (prefs.getBoolean("active", false)) {{
+                          audio.ringerMode = prefs.getInt("original_ringer", AudioManager.RINGER_MODE_NORMAL)
+                      }}
+                      prefs.edit().putBoolean("active", false).remove("restore_at").remove("original_ringer").apply()
+                  }}
+              }}
           }}
           ''')
           (source / 'AdhanAlarmReceiver.kt').write_text(f'''package {package}
