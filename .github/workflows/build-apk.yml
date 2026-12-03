@@ -796,7 +796,24 @@ jobs:
               private var mediaSession: MediaSession? = null
               private var volumePercent: Int = 100
               private var lastVolumeDownAt: Long = 0L
+              private var originalMediaVolume: Int? = null
               override fun onBind(intent: Intent?): IBinder? = null
+
+              private fun saveOriginalMediaVolume() {{
+                  if (originalMediaVolume == null) {{
+                      val audioManager = getSystemService(AUDIO_SERVICE) as AudioManager
+                      originalMediaVolume = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+                  }}
+              }}
+
+              private fun restoreOriginalMediaVolume() {{
+                  val savedVolume = originalMediaVolume ?: return
+                  try {{
+                      val audioManager = getSystemService(AUDIO_SERVICE) as AudioManager
+                      audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, savedVolume, 0)
+                  }} catch (_: Exception) {{ }}
+                  originalMediaVolume = null
+              }}
 
               private fun stopCurrentPlayback() {{
                   player?.let {{ p ->
@@ -862,6 +879,7 @@ jobs:
                       .setPriority(NotificationCompat.PRIORITY_LOW)
                       .build()
                   startForeground(7301, notification)
+                  saveOriginalMediaVolume()
                   activateVolumeSession(volume)
                   try {{
                       player?.release()
@@ -894,6 +912,7 @@ jobs:
               override fun onDestroy() {{
                   player?.release()
                   player = null
+                  restoreOriginalMediaVolume()
                   mediaSession?.isActive = false
                   mediaSession?.release()
                   mediaSession = null
