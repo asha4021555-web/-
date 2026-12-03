@@ -757,7 +757,7 @@ jobs:
           class PrayerModeReceiver : BroadcastReceiver() {{
               override fun onReceive(context: Context, intent: Intent) {{ }}
           }}
-          '''))
+          ''')
           (source / 'AdhanAlarmReceiver.kt').write_text(f'''package {package}
 
           import android.content.BroadcastReceiver
