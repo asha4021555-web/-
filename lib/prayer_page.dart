@@ -974,7 +974,7 @@ class _QiblaPageState extends State<QiblaPage> {
    stream:compass.headings,
    builder:(context,snapshot) {
     final sample=snapshot.data;
-    final heading=sample==null?null:(sample.trueHeading??sample.magneticHeading);
+    final heading=sample?.bestHeading;
     final available=heading!=null;
     final angle=qibla==null||heading==null
       ? 0.0
@@ -1020,7 +1020,7 @@ class _QiblaPageState extends State<QiblaPage> {
       const SizedBox(height:14),
       if(heading!=null)
        Text(
-        'اتجاه الهاتف بالنسبة للشمال الحقيقي: ${heading.toStringAsFixed(0)}° • اتجاه القبلة: ${qibla?.toStringAsFixed(0)??'--'}°',
+        'اتجاه الهاتف: ${heading.toStringAsFixed(0)}° • اتجاه القبلة: ${qibla?.toStringAsFixed(0)??'--'}°',
         style:const TextStyle(fontWeight:FontWeight.w600),
        ),
       if(sample!=null)
