@@ -564,7 +564,7 @@ class _PrayerPageState extends State<PrayerPage> with WidgetsBindingObserver {
     try { granted=await _adhanChannel.invokeMethod<bool>('hasNotificationPolicyAccess')??false; } catch (_) {}
     try { exact=await _adhanChannel.invokeMethod<bool>('hasExactAlarmAccess')??false; } catch (_) {}
     final newlyGranted=(granted&&!hasNotificationPolicyAccess)||(exact&&!hasExactAlarmAccess);
-    if(mounted && (granted!=hasNotificationPolicyAccess||exact!=hasExactAlarmAccess))setState(()=>{hasNotificationPolicyAccess=granted;hasExactAlarmAccess=exact;});
+    if(mounted && (granted!=hasNotificationPolicyAccess||exact!=hasExactAlarmAccess))setState(() { hasNotificationPolicyAccess=granted; hasExactAlarmAccess=exact; });
     if(newlyGranted && alerts && autoVibrate && granted && exact) await _refresh();
   }
   Future<void> _requestExactAlarmPermission() async {
