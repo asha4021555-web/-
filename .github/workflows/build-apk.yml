@@ -639,6 +639,7 @@ jobs:
           import android.content.Intent
           import android.media.AudioManager
           import android.provider.Settings
+          import android.net.Uri
           import android.os.Build
           import io.flutter.embedding.android.FlutterActivity
           import io.flutter.embedding.engine.FlutterEngine
@@ -668,6 +669,19 @@ jobs:
                                   }}
                                   result.success(true)
                               }}
+                              "hasExactAlarmAccess" -> {{
+                                  val alarm = getSystemService(Context.ALARM_SERVICE) as AlarmManager
+                                  result.success(Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarm.canScheduleExactAlarms())
+                              }}
+                              "requestExactAlarmAccess" -> {{
+                                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {{
+                                      val request = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM)
+                                          .setData(Uri.parse("package:$packageName"))
+                                          .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                      startActivity(request)
+                                  }}
+                                  result.success(true)
+                              }}
                               "scheduleSilence" -> {{
                                   try {{
                                       val starts = call.argument<List<Number>>("starts") ?: emptyList()
@@ -694,7 +708,9 @@ jobs:
                                       }}
                                       restores.forEachIndexed {{ index, timestamp ->
                                           if (timestamp.toLong() > System.currentTimeMillis()) {{
-                                              val intent = Intent(this, PrayerModeReceiver::class.java).setAction(packageName + ".SILENCE_RESTORE")
+                                              val intent = Intent(this, PrayerModeReceiver::class.java)
+                                                  .setAction(packageName + ".SILENCE_RESTORE")
+                                                  .putExtra("restore_at", timestamp.toLong())
                                               val pending = PendingIntent.getBroadcast(this, 4600 + index, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
                                               if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, timestamp.toLong(), pending)
                                               else manager.setExact(AlarmManager.RTC_WAKEUP, timestamp.toLong(), pending)
@@ -812,11 +828,14 @@ jobs:
                       prefs.edit().putBoolean("active", true).putLong("restore_at", latestRestore).apply()
                       audio.ringerMode = AudioManager.RINGER_MODE_VIBRATE
                   }} else if (action == restoreAction) {{
-                      // Do not depend on the in-memory active flag: a missed start broadcast
-                      // must never leave the phone stuck in vibrate/silent mode.
+                      // Restore only when this alarm's time has arrived and no later
+                      // active vibrate window supersedes it. Never rely on an in-memory flag.
+                      val now = System.currentTimeMillis()
+                      val requestedRestore = intent.getLongExtra("restore_at", 0L)
                       val latestRestore = prefs.getLong("restore_at", 0L)
-                      if (latestRestore > 0L && System.currentTimeMillis() < latestRestore) return
-                      // Every valid restore alarm returns the phone to normal ring mode.
+                      if (requestedRestore > now) return
+                      if (latestRestore > now && latestRestore > requestedRestore) return
+                      // Always return to normal ring mode at the end of the valid window.
                       audio.ringerMode = AudioManager.RINGER_MODE_NORMAL
                       prefs.edit().putBoolean("active", false).remove("restore_at").remove("original_ringer").apply()
                   }} else if (action == cancelAction) {{
