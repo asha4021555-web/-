@@ -85,10 +85,15 @@ Future<Position> _getPosition() async {
   if (permission == LocationPermission.denied || permission == LocationPermission.deniedForever) {
     throw Exception('اسمح للتطبيق باستخدام الموقع لحساب المواقيت.');
   }
+  // Force a fresh high-accuracy Android GPS fix instead of accepting
+  // a coarse/stale fused location that can resolve to a nearby governorate.
   return Geolocator.getCurrentPosition(
-    locationSettings: const LocationSettings(
-      accuracy: LocationAccuracy.best,
-      timeLimit: Duration(seconds: 25),
+    locationSettings: AndroidSettings(
+      accuracy: LocationAccuracy.bestForNavigation,
+      distanceFilter: 0,
+      forceLocationManager: true,
+      intervalDuration: const Duration(seconds: 1),
+      timeLimit: const Duration(seconds: 45),
     ),
   );
 }
@@ -110,17 +115,27 @@ Future<String> _reverseGeocode(double latitude, double longitude) async {
   }
   final data = jsonDecode(response.body) as Map<String, dynamic>;
   final address = data['address'] as Map<String, dynamic>? ?? {};
-  final parts = [
-    address['city'],
-    address['town'],
+  // Prefer the actual locality (village/town) over county/governorate.
+  // This prevents a village such as Delga from being displayed as Asyut/Minya.
+  final locality = [
     address['village'],
+    address['town'],
+    address['city'],
     address['municipality'],
-    address['county'],
-    address['state'],
-    address['country'],
-  ].where((value) => value != null && value.toString().trim().isNotEmpty)
-   .map((value) => value.toString().trim()).toList();
-  if (parts.isEmpty) throw Exception('تم تحديد الإحداثيات لكن لم نتمكن من معرفة اسم المدينة.');
+  ].firstWhere(
+    (value) => value != null && value.toString().trim().isNotEmpty,
+    orElse: () => null,
+  );
+  if (locality == null) {
+    throw Exception('تم تحديد الإحداثيات لكن لم نتمكن من معرفة اسم القرية أو المدينة.');
+  }
+  final county = address['county']?.toString().trim();
+  final state = address['state']?.toString().trim();
+  final parts = <String>[
+    locality.toString().trim(),
+    if (county != null && county.isNotEmpty) county,
+    if (state != null && state.isNotEmpty) state,
+  ];
   return parts.toSet().join('، ');
 }
 
