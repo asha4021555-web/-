@@ -93,7 +93,10 @@ def tanween_signature(text):
         # vowel. The short vowel must be attached to the immediately
         # preceding letter; this also correctly handles tanween on noon.
         # A noon sakinah + ۢ has no short vowel on that noon, so it is ignored.
-        if ch == "\u06e2":
+        # KFGQPC uses both the small high meem (ۢ) and small low meem (ۭ)
+        # as iqlab indicators. They are not tanween marks themselves; infer
+        # tanween only from a short vowel attached to the same letter.
+        if ch in ("\\u06e2", "\\u06ed"):
             inferred = short_vowels.get(last_short_vowel)
             if inferred is not None and letter_index not in found_at:
                 found.append((letter_index, inferred))
