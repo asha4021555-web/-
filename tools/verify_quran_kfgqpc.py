@@ -38,21 +38,34 @@ def strip_ayah_marker(text):
     return re.sub(r"\s*۝[٠-٩]+\s*$", "", text).strip()
 
 def canonical_letter(ch):
-    return "ا" if ch == "ٱ" else ch
+    if ch == "ٱ":
+        return "ا"
+    if ch == "ى":
+        return "ي"
+    return ch
+
+def letters_only(text):
+    decomposed = unicodedata.normalize("NFKD", text)
+    return "".join(
+        canonical_letter(ch)
+        for ch in decomposed
+        if unicodedata.category(ch).startswith("L")
+    )
+
+def app_ayah_for_comparison(text, surah, ayah):
+    # Tanzil's numbered download includes the basmala at the beginning of
+    # most surah-first lines; the app displays it separately as a heading.
+    # It is an introductory basmala, not part of those first ayahs.
+    if ayah == 1 and surah not in (1, 9):
+        words = text.split()
+        expected = ["بسم", "الله", "الرحمن", "الرحيم"]
+        if [letters_only(word) for word in words[:4]] == expected:
+            return " ".join(words[4:])
+    return text
 
 def letter_tokens(text):
     text = strip_ayah_marker(text).replace("ـ", "").replace("۞", "").replace("۩", "")
-    tokens = []
-    for raw_word in text.split():
-        decomposed = unicodedata.normalize("NFKD", raw_word)
-        letters = "".join(
-            canonical_letter(ch)
-            for ch in decomposed
-            if unicodedata.category(ch).startswith("L")
-        )
-        if letters:
-            tokens.append(letters)
-    return tokens
+    return [letters_only(word) for word in text.split() if letters_only(word)]
 
 def tanween_signature(text):
     text = strip_ayah_marker(text)
@@ -127,6 +140,7 @@ def main():
         previous = (surah, ayah)
 
         reference_text = strip_ayah_marker(record["aya_text_unicode"])
+        app_text = app_ayah_for_comparison(app_text, surah, ayah)
         app_letters = letter_tokens(app_text)
         ref_letters = letter_tokens(reference_text)
         if app_letters != ref_letters:
