@@ -903,13 +903,31 @@ class _QiblaPageState extends State<QiblaPage> {
  bool loading=false;
  TrueCompass? _compass;
 
- Future<void> _calculate() async {
+ Future<void> _calculate({bool refreshLocation=false}) async {
   setState(() { loading=true; error=null; });
   TrueCompass? nextCompass;
   try {
-   final coordinates=await _configuredCoordinates();
    final prefs=await SharedPreferences.getInstance();
-   final locationName=prefs.getString('prayer_city')??'الموقع الحالي';
+   late final Coordinates coordinates;
+   late final String locationName;
+   if(refreshLocation) {
+    // A Qibla refresh must use a fresh GPS fix, not the previously saved
+    // or cached coordinates that may belong to another town.
+    final position=await _getPosition();
+    coordinates=Coordinates(position.latitude,position.longitude);
+    try {
+     locationName=await _reverseGeocode(position.latitude,position.longitude);
+    } catch (_) {
+     locationName='الموقع الحالي';
+    }
+    await prefs.setDouble('prayer_latitude',position.latitude);
+    await prefs.setDouble('prayer_longitude',position.longitude);
+    await prefs.setString('prayer_city',locationName);
+    prayerSettingsVersion.value++;
+   } else {
+    coordinates=await _configuredCoordinates();
+    locationName=prefs.getString('prayer_city')??'الموقع الحالي';
+   }
    final bearing=Qibla(coordinates).direction;
    nextCompass=TrueCompass(
     options: CompassOptions(
@@ -1069,9 +1087,9 @@ class _QiblaPageState extends State<QiblaPage> {
        Text(error!,textAlign:TextAlign.center,style:const TextStyle(color:Colors.red)),
       const SizedBox(height:12),
       OutlinedButton.icon(
-       onPressed:loading?null:_calculate,
+       onPressed:loading?null:()=>_calculate(refreshLocation:true),
        icon:const Icon(Icons.my_location),
-       label:const Text('إعادة حساب اتجاه القبلة'),
+       label:const Text('تحديث الموقع والقبلة'),
       ),
       const Text(
        'أمسك الهاتف بشكل أفقي وحرّكه ببطء. تم تصحيح الاتجاه إلى الشمال الحقيقي وتنعيم اهتزاز قراءة الحساس.',
