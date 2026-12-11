@@ -1159,6 +1159,28 @@ jobs:
           print('Bundled exactly', len(output), 'full Arabic Sahih hadiths.')
           PY
 
+      - name: Bundle Amiri Quran font and its license
+        run: |
+          mkdir -p assets/fonts
+          curl --fail --location --retry 3 https://mirrors.ctan.org/fonts/amiri.zip --output /tmp/amiri-font.zip
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+
+          with zipfile.ZipFile('/tmp/amiri-font.zip') as archive:
+              font = next((name for name in archive.namelist()
+                           if name.lower().endswith('/amiriquran.ttf') or name.lower() == 'amiriquran.ttf'), None)
+              license_file = next((name for name in archive.namelist()
+                                   if name.lower().endswith('/ofl.txt') or name.lower() == 'ofl.txt'), None)
+              if not font or not license_file:
+                  raise SystemExit('Amiri Quran font or OFL license missing from CTAN archive')
+              Path('assets/fonts/AmiriQuran.ttf').write_bytes(archive.read(font))
+              Path('assets/fonts/OFL.txt').write_bytes(archive.read(license_file))
+          if Path('assets/fonts/AmiriQuran.ttf').stat().st_size < 50000:
+              raise SystemExit('Downloaded Amiri Quran font is unexpectedly small')
+          print('Bundled Amiri Quran font and OFL license.')
+          PY
+
       - name: Install dependencies
         run: flutter pub get
 
