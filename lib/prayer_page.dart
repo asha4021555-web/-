@@ -599,8 +599,21 @@ class _PrayerPageState extends State<PrayerPage> with WidgetsBindingObserver {
     await prefs.setBool('prayer_auto_silent',value);
     if(!mounted)return;
     setState(()=>autoVibrate=value);
-    if(alerts) await _refresh();
-    if(!value) await _adhanChannel.invokeMethod('scheduleSilence',{'starts':<int>[],'restores':<int>[]}).catchError((_) {});
+    if(!value) {
+      // Clearing the schedule also tells Android to release an active vibrate window.
+      await _adhanChannel.invokeMethod('scheduleSilence',{'starts':<int>[],'restores':<int>[]}).catchError((_) {});
+      return;
+    }
+    if(alerts) {
+      try {
+        await _refresh();
+        _msg('تم ضبط التحويل للاهتزاز والعودة للرنين بعد الإقامة.');
+      } catch(e) {
+        await prefs.setBool('prayer_auto_silent',false);
+        if(mounted)setState(()=>autoVibrate=false);
+        _msg('لم يتم تفعيل الاهتزاز التلقائي: ${e.toString().replaceFirst('Exception: ','')}');
+      }
+    }
   }
   Future<void> _setVibrateTiming({int? before,int? after}) async {
     final prefs=await SharedPreferences.getInstance();
@@ -837,7 +850,7 @@ class _PrayerPageState extends State<PrayerPage> with WidgetsBindingObserver {
             Expanded(child:SizedBox(height:48,child:TextField(controller:iqamaControllers[entry.$1],keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'أو اكتب بالدقائق',isDense:true),onSubmitted:(v){final n=int.tryParse(v);if(n!=null)_setIqamaDelay(entry.$1,n);}))),
           ])),
         const Divider(height:24),
-        SwitchListTile(contentPadding:EdgeInsets.zero,title:const Text('تحويل الهاتف إلى وضع الاهتزاز قبل الإقامة'),subtitle:const Text('يهتز الهاتف قبل الإقامة بالمدة المحددة، ثم يعود لوضع الرنين السابق بعدها.'),value:autoVibrate,onChanged:_setAutoVibrate),
+        SwitchListTile(contentPadding:EdgeInsets.zero,title:const Text('تحويل الهاتف إلى وضع الاهتزاز قبل الإقامة'),subtitle:const Text('يهتز الهاتف قبل الإقامة بالمدة المحددة، ثم يعود لوضع الرنين العادي بعدها.'),value:autoVibrate,onChanged:_setAutoVibrate),
         if(autoVibrate) ...[
           Row(children:[const Expanded(child:Text('بدء الاهتزاز قبل الإقامة')),DropdownButton<int>(value:vibrateBefore,items:({1,2,3,5,10,15,20,30,40,vibrateBefore}.toList()..sort()).map((v)=>DropdownMenuItem(value:v,child:Text('$v دقيقة'))).toList(),onChanged:(v)=>v==null?null:_setVibrateTiming(before:v))]),
           Row(children:[const Expanded(child:Text('الرجوع لوضع الرنين بعد الإقامة')),DropdownButton<int>(value:vibrateAfter,items:({1,2,3,5,10,15,20,30,40,vibrateAfter}.toList()..sort()).map((v)=>DropdownMenuItem(value:v,child:Text('$v دقيقة'))).toList(),onChanged:(v)=>v==null?null:_setVibrateTiming(after:v))]),
@@ -1007,7 +1020,9 @@ class _QiblaPageState extends State<QiblaPage> {
    stream:compass.headings,
    builder:(context,snapshot) {
     final sample=snapshot.data;
-    final heading=sample?.bestHeading;
+    // Qibla bearing is measured from true north; use true heading when available,
+    // and fall back to the magnetic sensor reading only if location data is absent.
+    final heading=sample==null?null:(sample.trueHeading??sample.magneticHeading);
     final available=heading!=null;
     final angle=qibla==null||heading==null
       ? 0.0
