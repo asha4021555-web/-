@@ -1176,7 +1176,74 @@ jobs:
       - name: Check Dart code
         run: flutter analyze --no-fatal-infos lib
 
+      - name: Configure permanent Android release signing
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "${ANDROID_KEYSTORE_BASE64:-}" ] || [ -z "${ANDROID_KEYSTORE_PASSWORD:-}" ] || [ -z "${ANDROID_KEY_ALIAS:-}" ] || [ -z "${ANDROID_KEY_PASSWORD:-}" ]; then
+            echo "::error::Add the four Android signing secrets in GitHub Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/noor-release-key.jks
+          test -s android/app/noor-release-key.jks
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          kts = Path('android/app/build.gradle.kts')
+          groovy = Path('android/app/build.gradle')
+          path = kts if kts.exists() else groovy
+          if not path.exists():
+              raise SystemExit('Generated Android Gradle file was not found')
+          s = path.read_text()
+          if path.suffix == '.kts':
+              block = '''
+              signingConfigs {
+                  create("release") {
+                      storeFile = file("noor-release-key.jks")
+                      storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD") ?: ""
+                      keyAlias = System.getenv("ANDROID_KEY_ALIAS") ?: ""
+                      keyPassword = System.getenv("ANDROID_KEY_PASSWORD") ?: ""
+                  }
+              }
+          '''
+              if 'create("release")' not in s:
+                  s, n = re.subn(r'(?m)^(\s*)buildTypes\s*\{', lambda m: m.group(1) + block + '\n' + m.group(1) + 'buildTypes {', s, count=1)
+                  if n != 1: raise SystemExit('Could not add release signing configuration to Kotlin Gradle file')
+              s = re.sub(r'signingConfig\s*=\s*signingConfigs\.getByName\("debug"\)', 'signingConfig = signingConfigs.getByName("release")', s)
+              if 'signingConfig = signingConfigs.getByName("release")' not in s:
+                  s, n = re.subn(r'(getByName\("release"\)\s*\{)', r'\1\n            signingConfig = signingConfigs.getByName("release")', s, count=1)
+                  if n != 1: raise SystemExit('Could not attach release signing configuration')
+          else:
+              block = '''
+              signingConfigs {
+                  release {
+                      storeFile file("noor-release-key.jks")
+                      storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD") ?: ""
+                      keyAlias System.getenv("ANDROID_KEY_ALIAS") ?: ""
+                      keyPassword System.getenv("ANDROID_KEY_PASSWORD") ?: ""
+                  }
+              }
+          '''
+              if not re.search(r'(?m)^\s*signingConfigs\s*\{', s):
+                  s, n = re.subn(r'(?m)^(\s*)buildTypes\s*\{', lambda m: m.group(1) + block + '\n' + m.group(1) + 'buildTypes {', s, count=1)
+                  if n != 1: raise SystemExit('Could not add release signing configuration to Groovy Gradle file')
+              s = re.sub(r'signingConfig\s+signingConfigs\.debug', 'signingConfig signingConfigs.release', s)
+              if 'signingConfig signingConfigs.release' not in s:
+                  s, n = re.subn(r'(release\s*\{)', r'\1\n            signingConfig signingConfigs.release', s, count=1)
+                  if n != 1: raise SystemExit('Could not attach release signing configuration')
+          path.write_text(s)
+          print('Permanent release signing configured.')
+          PY
+
       - name: Build universal release APK for 32-bit and 64-bit ARM
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: flutter build apk --release --target-platform android-arm,android-arm64
 
       - name: Upload Android release files
