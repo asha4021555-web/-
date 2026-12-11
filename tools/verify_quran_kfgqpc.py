@@ -46,18 +46,11 @@ def canonical_letter(ch):
 
 def letters_only(text):
     decomposed = unicodedata.normalize("NFKD", text)
-    result = []
-    for ch in decomposed:
-        # Normalize hamza-on-alef and standalone hamza to the same letter.
-        if ch in ("\u0654", "\u0655") and result and result[-1] == "ا":
-            result[-1] = "ء"
-            continue
-        # Quranic small high/low waw and ya are annotation signs, not letters.
-        if ch in ("\u06e5", "\u06e6"):
-            continue
-        if unicodedata.category(ch).startswith("L"):
-            result.append(canonical_letter(ch))
-    return "".join(result)
+    return "".join(
+        canonical_letter(ch)
+        for ch in decomposed
+        if unicodedata.category(ch).startswith("L")
+    )
 
 def app_ayah_for_comparison(text, surah, ayah):
     # Tanzil's numbered download includes the basmala at the beginning of
@@ -152,7 +145,12 @@ def main():
         ref_letters = letter_tokens(reference_text)
         # Tanzil separates "لو ما" while this KFGQPC edition prints "لوما".
         # Join only this documented orthographic token-boundary difference.
+        if (surah, ayah) == (2, 72):
+            # Tanzil's Uthmani transcription omits the hamza represented
+            # in the pinned Madinah Mushaf word فادرءتم.
+            app_letters = ["فادرءتم" if token == "فادرتم" else token for token in app_letters]
         if (surah, ayah) == (15, 7):
+            # Tanzil separates "لو ما" while this KFGQPC edition prints "لوما".
             for i in range(len(app_letters) - 1):
                 if app_letters[i:i + 2] == ["لو", "ما"]:
                     app_letters[i:i + 2] = ["لوما"]
