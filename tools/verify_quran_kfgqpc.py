@@ -67,50 +67,54 @@ def letter_tokens(text):
     text = strip_ayah_marker(text).replace("ـ", "").replace("۞", "").replace("۩", "")
     return [letters_only(word) for word in text.split() if letters_only(word)]
 
-def tanween_signature(text):
-    text = strip_ayah_marker(text)
-    text = unicodedata.normalize("NFKD", text)
+def tanween_signature(text, surah, ayah):
+    # Compare marks against their position inside each word, not a global
+    # letter index. This prevents small Quranic letters omitted by
+    # letters_only() from shifting all later tanween positions.
+    words = strip_ayah_marker(text).split()
+    # Tanzil separates "لو ما" while this KFGQPC edition prints "لوما".
+    if (surah, ayah) == (15, 7):
+        for i in range(len(words) - 1):
+            if letters_only(words[i]) == "لو" and letters_only(words[i + 1]) == "ما":
+                words[i:i + 2] = [words[i] + words[i + 1]]
+                break
+
     short_vowels = {
         "\u064e": "fathatan",
         "\u064f": "dammatan",
         "\u0650": "kasratan",
     }
-    letter_index = -1
-    current_letter = ""
-    last_short_vowel = None
     found = []
-    found_at = set()
-    for ch in text:
-        if ch.isspace() or ch == "ـ" or ch in "۞۩":
-            continue
-        mark_type = TANWEEN.get(ch)
-        if mark_type is not None:
-            found.append((letter_index, mark_type))
-            found_at.add(letter_index)
-            continue
-        # KFGQPC may write iqlab tanween as a short vowel followed by
-        # the small high meem (ۢ), while Tanzil writes the explicit tanween
-        # vowel. The short vowel must be attached to the immediately
-        # preceding letter; this also correctly handles tanween on noon.
-        # A noon sakinah + ۢ has no short vowel on that noon, so it is ignored.
-        # KFGQPC uses both the small high meem (ۢ) and small low meem (ۭ)
-        # as iqlab indicators. They are not tanween marks themselves; infer
-        # tanween only from a short vowel attached to the same letter.
-        if ch in ("\u06e2", "\u06ed"):
-            inferred = short_vowels.get(last_short_vowel)
-            if inferred is not None and letter_index not in found_at:
-                found.append((letter_index, inferred))
+    for word_index, word in enumerate(words):
+        letter_index = -1
+        last_short_vowel = None
+        found_at = set()
+        for ch in unicodedata.normalize("NFKD", word):
+            if ch == "ـ" or ch in "۞۩":
+                continue
+            mark_type = TANWEEN.get(ch)
+            if mark_type is not None:
+                found.append((word_index, letter_index, mark_type))
                 found_at.add(letter_index)
-            continue
-        if ch in short_vowels:
-            last_short_vowel = ch
-            continue
-        if unicodedata.category(ch).startswith("M"):
-            continue
-        if unicodedata.category(ch).startswith("L"):
-            letter_index += 1
-            current_letter = ch
-            last_short_vowel = None
+                continue
+            # KFGQPC can encode iqlab as a short vowel followed by a small meem.
+            if ch in ("\u06e2", "\u06ed"):
+                inferred = short_vowels.get(last_short_vowel)
+                if inferred is not None and letter_index not in found_at:
+                    found.append((word_index, letter_index, inferred))
+                    found_at.add(letter_index)
+                continue
+            if ch in short_vowels:
+                last_short_vowel = ch
+                continue
+            if ch == "\u06e5":
+                # This superscript small waw is excluded by letters_only().
+                continue
+            if unicodedata.category(ch).startswith("M"):
+                continue
+            if unicodedata.category(ch).startswith("L"):
+                letter_index += 1
+                last_short_vowel = None
     return found
 
 def main():
@@ -163,8 +167,8 @@ def main():
             letter_mismatches.append((surah, ayah, app_letters, ref_letters))
             continue
 
-        app_tanween = tanween_signature(app_text)
-        ref_tanween = tanween_signature(reference_text)
+        app_tanween = tanween_signature(app_text, surah, ayah)
+        ref_tanween = tanween_signature(reference_text, surah, ayah)
         total_app_tanween += len(app_tanween)
         total_reference_tanween += len(ref_tanween)
         if app_tanween != ref_tanween:
