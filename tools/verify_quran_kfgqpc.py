@@ -23,7 +23,7 @@ LOCAL_TEXT = Path("assets/quran-uthmani.txt")
 TANWEEN = {
     "\u064b": "fathatan", "\u08f0": "fathatan",
     "\u064c": "dammatan", "\u08f1": "dammatan",
-    "\u064d": "kasratan", "\u08f2": "kasratan",
+    "\u064d": "kasratan", "\u08f2": "kasratan", "\u06ed": "kasratan",
 }
 
 def fail(message):
@@ -90,11 +90,12 @@ def tanween_signature(text):
             continue
         # KFGQPC may write iqlab tanween as a short vowel followed by
         # the small high meem (ۢ), while Tanzil writes the explicit tanween
-        # vowel. Treat these as the same only when attached to a non-noon
-        # final letter; a noon sakinah + ۢ is not tanween.
+        # vowel. The short vowel must be attached to the immediately
+        # preceding letter; this also correctly handles tanween on noon.
+        # A noon sakinah + ۢ has no short vowel on that noon, so it is ignored.
         if ch == "\u06e2":
             inferred = short_vowels.get(last_short_vowel)
-            if current_letter != "ن" and inferred is not None and letter_index not in found_at:
+            if inferred is not None and letter_index not in found_at:
                 found.append((letter_index, inferred))
                 found_at.add(letter_index)
             continue
