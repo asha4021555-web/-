@@ -940,7 +940,7 @@ class _QiblaPageState extends State<QiblaPage> {
       longitude: coordinates.longitude,
      ),
      updateInterval: const Duration(milliseconds: 100),
-     smoothing: const CompassSmoothing.circularAverage(window: 8),
+     smoothing: const CompassSmoothing.circularAverage(window: 18),
      compensateScreenOrientation: true,
     ),
    );
@@ -1013,7 +1013,7 @@ class _QiblaPageState extends State<QiblaPage> {
     final sample=snapshot.data;
     // Qibla bearing is measured from true north; use true heading when available,
     // and fall back to the magnetic sensor reading only if location data is absent.
-    final heading=sample==null?null:(sample.trueHeading??sample.magneticHeading);
+    final heading=sample?.trueHeading;
     final available=heading!=null;
     final angle=qibla==null||heading==null
       ? 0.0
