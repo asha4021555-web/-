@@ -41,6 +41,11 @@ flutter:
     - assets/noor_icon.jpg
     - assets/mushaf_pages/
 
+  fonts:
+    - family: AmiriQuran
+      fonts:
+        - asset: assets/fonts/AmiriQuran.ttf
+
 flutter_launcher_icons:
   android: true
   ios: false
