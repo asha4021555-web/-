@@ -722,8 +722,8 @@ jobs:
                                       val restores = call.argument<List<Number>>("restores") ?: emptyList()
                                       // Persist schedules so the native receiver can restore them after reboot.
                                       getSharedPreferences("noor_prayer_mode_schedule", Context.MODE_PRIVATE).edit()
-                                          .putString("starts", starts.joinToString(",") { it.toLong().toString() })
-                                          .putString("restores", restores.joinToString(",") { it.toLong().toString() })
+                                          .putString("starts", starts.joinToString(",") {{ it.toLong().toString() }})
+                                          .putString("restores", restores.joinToString(",") {{ it.toLong().toString() }})
                                           .apply()
                                       val manager = getSystemService(Context.ALARM_SERVICE) as AlarmManager
                                       for (id in 4500..4569) {{
