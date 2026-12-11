@@ -5,6 +5,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:home_widget/home_widget.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:wakelock_plus/wakelock_plus.dart';
 import 'package:hijri_date/hijri.dart';
 import 'prayer_page.dart';
 import 'quran_data.dart';
@@ -811,6 +812,7 @@ class _ContinuousQuranReaderState extends State<ContinuousQuranReader> {
   @override
   void initState() {
     super.initState();
+    unawaited(WakelockPlus.enable());
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     _data = _loadData();
     _scrollController.addListener(_scheduleSavePosition);
@@ -1062,6 +1064,7 @@ class _ContinuousQuranReaderState extends State<ContinuousQuranReader> {
     unawaited(_persistCurrentPosition());
     _scrollController.removeListener(_scheduleSavePosition);
     _scrollController.dispose();
+    unawaited(WakelockPlus.disable());
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     super.dispose();
   }
@@ -1379,6 +1382,7 @@ class _MushafBookReaderState extends State<MushafBookReader> {
   @override
   void initState() {
     super.initState();
+    unawaited(WakelockPlus.enable());
     futurePages = _loadPages();
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     SystemChrome.setPreferredOrientations(const [
@@ -1426,6 +1430,7 @@ class _MushafBookReaderState extends State<MushafBookReader> {
 
   @override
   void dispose() {
+    unawaited(WakelockPlus.disable());
     controller.dispose();
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     SystemChrome.setPreferredOrientations(DeviceOrientation.values);
