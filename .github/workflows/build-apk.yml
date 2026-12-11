@@ -523,6 +523,11 @@ jobs:
               raise SystemExit('Quran asset is missing Tanzil pause marks (waqf).')
           Path('assets/quran-uthmani.txt').write_text(text, encoding='utf-8')
           print('Verified complete Tanzil Uthmani Quran with waqf marks:', len(verses), 'ayahs')
+
+      - name: Audit every Quran ayah against KFGQPC Hafs reference
+        run: |
+          python3 tools/verify_quran_kfgqpc.py
+
           PY
 
       - name: Bundle verified Quran surah and quarter markers
