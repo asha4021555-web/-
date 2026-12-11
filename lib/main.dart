@@ -904,6 +904,44 @@ class _ContinuousQuranReaderState extends State<ContinuousQuranReader> {
       quarterAt[(item['globalIndex'] as num).toInt()] =
           (item['number'] as num).toInt();
     }
+
+    // Validate all 604 Madinah page starts and mark the end of each page
+    // in the continuous reader without changing the Quran text or layout.
+    final pageRecords = jsonDecode(
+      await rootBundle.loadString('assets/quran-pages.json'),
+    ) as List<dynamic>;
+    if (pageRecords.length != 604) {
+      throw Exception('بيانات صفحات المصحف غير مكتملة');
+    }
+    final pageStarts = <int>[];
+    for (var i = 0; i < pageRecords.length; i++) {
+      final item = pageRecords[i] as Map<String, dynamic>;
+      final page = (item['page'] as num).toInt();
+      final surah = (item['sura'] as num).toInt();
+      final ayah = (item['aya'] as num).toInt();
+      if (page != i + 1 || surah < 1 || surah > 114 ||
+          ayah < 1 || ayah > quranAyahCounts[surah - 1]) {
+        throw Exception('رقم أو موضع صفحة غير صحيح عند الصفحة ${i + 1}');
+      }
+      final global = quranAyahCounts.take(surah - 1).fold<int>(
+        0, (sum, count) => sum + count,
+      ) + ayah - 1;
+      if ((i == 0 && global != 0) ||
+          (pageStarts.isNotEmpty && global <= pageStarts.last)) {
+        throw Exception('ترتيب بدايات صفحات المصحف غير صحيح');
+      }
+      pageStarts.add(global);
+    }
+    final lastPageStart = pageRecords.last as Map<String, dynamic>;
+    if (lastPageStart['sura'] != 112 || lastPageStart['aya'] != 1) {
+      throw Exception('بداية الصفحة 604 غير مطابقة لمصحف المدينة');
+    }
+    final pageEndAt = <int, int>{};
+    for (var i = 0; i < pageStarts.length - 1; i++) {
+      pageEndAt[pageStarts[i + 1] - 1] = i + 1;
+    }
+    pageEndAt[6235] = 604;
+
     final ayahs = <_ReaderAyah>[];
     for (var surahIndex = 0; surahIndex < 114; surahIndex++) {
       final start = surahStarts[surahIndex];
@@ -931,6 +969,12 @@ class _ContinuousQuranReaderState extends State<ContinuousQuranReader> {
         blocks.add(_ReaderBlock.quarter(globalIndex, ayah.surah, ayah.number, quarter));
       }
       blocks.add(_ReaderBlock.ayah(globalIndex, ayah));
+      final pageNumber = pageEndAt[globalIndex];
+      if (pageNumber != null) {
+        blocks.add(_ReaderBlock.pageEnd(
+          globalIndex, ayah.surah, ayah.number, pageNumber,
+        ));
+      }
     }
     return _ContinuousReaderData(ayahs, surahStarts, blocks, quarterAt);
   }
@@ -1138,6 +1182,22 @@ class _ContinuousQuranReaderState extends State<ContinuousQuranReader> {
                   ),
                 );
               }
+              if (block.kind == 3) {
+                return Padding(
+                  padding: const EdgeInsets.only(top: 4, bottom: 12),
+                  child: Center(
+                    child: Text(
+                      '— صفحة ${_arabicDigits(block.pageNumber!)} —',
+                      style: TextStyle(
+                        fontFamily: 'Amiri',
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                        color: darkMode ? Colors.white54 : const Color(0xFF806F55),
+                      ),
+                    ),
+                  ),
+                );
+              }
               if (block.kind == 1) {
                 return Padding(
                   padding: const EdgeInsets.symmetric(vertical: 10),
@@ -1165,7 +1225,9 @@ class _ContinuousQuranReaderState extends State<ContinuousQuranReader> {
                 child: Text(
                   '${ayah.text} ﴿${_arabicDigits(ayah.number)}﴾',
                   textDirection: TextDirection.rtl,
-                  textAlign: TextAlign.justify,
+                  // Avoid TextAlign.justify stretching Arabic spaces when
+                  // the reader font is enlarged; keep natural word spacing.
+                  textAlign: TextAlign.right,
                   softWrap: true,
                   overflow: TextOverflow.visible,
                   textWidthBasis: TextWidthBasis.parent,
@@ -1580,20 +1642,23 @@ class _ReaderAyah {
 }
 
 class _ReaderBlock {
-  final int kind; // 0 surah header, 1 quarter marker, 2 ayah
+  final int kind; // 0 surah header, 1 quarter marker, 2 ayah, 3 page end
   final int globalIndex;
   final int surah;
   final int ayah;
   final int? quarterNumber;
+  final int? pageNumber;
   final String text;
   const _ReaderBlock._(this.kind, this.globalIndex, this.surah, this.ayah,
-      this.quarterNumber, this.text);
+      this.quarterNumber, this.pageNumber, this.text);
   factory _ReaderBlock.surah(int index, int surah) =>
-      _ReaderBlock._(0, index, surah, 1, null, '');
+      _ReaderBlock._(0, index, surah, 1, null, null, '');
   factory _ReaderBlock.quarter(int index, int surah, int ayah, int number) =>
-      _ReaderBlock._(1, index, surah, ayah, number, '');
+      _ReaderBlock._(1, index, surah, ayah, number, null, '');
   factory _ReaderBlock.ayah(int index, _ReaderAyah ayah) =>
-      _ReaderBlock._(2, index, ayah.surah, ayah.number, null, ayah.text);
+      _ReaderBlock._(2, index, ayah.surah, ayah.number, null, null, ayah.text);
+  factory _ReaderBlock.pageEnd(int index, int surah, int ayah, int page) =>
+      _ReaderBlock._(3, index, surah, ayah, null, page, '');
 }
 
 class _ContinuousReaderData {
