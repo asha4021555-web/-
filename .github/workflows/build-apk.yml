@@ -6,6 +6,7 @@ on:
     branches: [main]
     paths:
       - 'lib/**'
+      - 'tools/**'
       - 'pubspec.yaml'
       - '.github/workflows/build-apk.yml'
 
