@@ -40,6 +40,7 @@ flutter:
     - assets/QURAN_SOURCE.txt
     - assets/noor_icon.jpg
     - assets/mushaf_pages/
+    - assets/fonts/OFL.txt
 
   fonts:
     - family: AmiriQuran
