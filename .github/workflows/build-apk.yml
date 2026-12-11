@@ -904,10 +904,6 @@ jobs:
                       // A delayed start alarm must never switch the phone to vibrate
                       // after its matching restore time has already passed.
                       if (requestedRestore <= System.currentTimeMillis()) return
-                      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {{
-                          val policy = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-                          if (!policy.isNotificationPolicyAccessGranted) return
-                      }}
                       if (!prefs.getBoolean("active", false)) {{
                           prefs.edit().putInt("original_ringer", audio.ringerMode).apply()
                       }}
