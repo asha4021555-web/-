@@ -49,7 +49,7 @@ def letters_only(text):
     return "".join(
         canonical_letter(ch)
         for ch in decomposed
-        if ch != "\\u06e5" and unicodedata.category(ch).startswith("L")
+        if ord(ch) != 0x06E5 and unicodedata.category(ch).startswith("L")
     )
 
 def app_ayah_for_comparison(text, surah, ayah):
