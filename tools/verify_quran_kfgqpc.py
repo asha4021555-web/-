@@ -23,13 +23,13 @@ def fail(message):
     raise SystemExit(1)
 
 def git_blob_sha(data):
-    header = f"blob {len(data)}\\0".encode("ascii")
+    header = f"blob {len(data)}\0".encode("ascii")
     return hashlib.sha1(header + data).hexdigest()
 
 def strip_ayah_marker(text):
     # KFGQPC stores the ayah-end medallion and Eastern Arabic verse number
     # in the same field; the app stores the verse number separately.
-    return re.sub(r"\\s*۝[٠-٩]+\\s*$", "", text).strip()
+    return re.sub(r"\s*۝[٠-٩]+\s*$", "", text).strip()
 
 def comparison_form(text):
     # Comparison only. The original source strings are never modified.
