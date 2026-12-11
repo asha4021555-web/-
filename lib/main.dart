@@ -1374,8 +1374,9 @@ class MushafBookReader extends StatefulWidget {
 
 class _MushafBookReaderState extends State<MushafBookReader> {
   late Future<List<Map<String, dynamic>>> futurePages;
-  final PageController controller = PageController();
+  final ScrollController controller = ScrollController();
   int index = 0;
+  double _pageExtent = 0;
   bool _initialJumpDone = false;
   bool _restorePageDone = false;
 
@@ -1384,11 +1385,29 @@ class _MushafBookReaderState extends State<MushafBookReader> {
     super.initState();
     unawaited(WakelockPlus.enable());
     futurePages = _loadPages();
+    controller.addListener(_handleScroll);
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     SystemChrome.setPreferredOrientations(const [
       DeviceOrientation.portraitUp,
       DeviceOrientation.portraitDown,
     ]);
+  }
+
+  void _handleScroll() {
+    if (_pageExtent <= 0 || !controller.hasClients) return;
+    final next = (controller.offset / _pageExtent).floor().clamp(0, 603);
+    if (next != index && mounted) {
+      setState(() => index = next);
+      ReadingMarks.saveLast('mushaf_pages', next.toDouble());
+    }
+  }
+
+  void _jumpToPage(int page) {
+    final target = page.clamp(0, 603).toInt();
+    if (_pageExtent <= 0 || !controller.hasClients) return;
+    controller.jumpTo((target * _pageExtent).clamp(0.0, controller.position.maxScrollExtent));
+    if (mounted) setState(() => index = target);
+    ReadingMarks.saveLast('mushaf_pages', target.toDouble());
   }
 
   Future<List<Map<String, dynamic>>> _loadPages() async {
@@ -1431,6 +1450,7 @@ class _MushafBookReaderState extends State<MushafBookReader> {
   @override
   void dispose() {
     unawaited(WakelockPlus.disable());
+    controller.removeListener(_handleScroll);
     controller.dispose();
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     SystemChrome.setPreferredOrientations(DeviceOrientation.values);
@@ -1453,7 +1473,7 @@ class _MushafBookReaderState extends State<MushafBookReader> {
             final target = pages.indexWhere((page) => (page['ayahs'] as List).any((a) => a['surah'] == widget.initialSurah && a['number'] == widget.initialAyah));
             if (target >= 0) {
               index = target;
-              WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted && controller.hasClients) controller.jumpToPage(target); });
+              WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted && controller.hasClients) _jumpToPage(target); });
             }
             ReadingMarks.loadLast('mushaf_pages').then((saved) {
               if (!mounted || _restorePageDone) return;
@@ -1461,7 +1481,7 @@ class _MushafBookReaderState extends State<MushafBookReader> {
               if (widget.initialSurah == 1 && widget.initialAyah == 1 && saved > 0) {
                 final savedPage = saved.round().clamp(0, pages.length - 1);
                 index = savedPage;
-                WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted && controller.hasClients) controller.jumpToPage(savedPage); });
+                WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted && controller.hasClients) _jumpToPage(savedPage); });
               }
             });
           }
@@ -1534,7 +1554,7 @@ class _MushafBookReaderState extends State<MushafBookReader> {
                                     final target = pages.indexWhere((page) =>
                                       (page['ayahs'] as List<Map<String, dynamic>>).any((a) =>
                                         a['surah'] == selectedSurah && a['number'] == selectedAyah));
-                                    if (target >= 0) controller.jumpToPage(target);
+                                    if (target >= 0) _jumpToPage(target);
                                     Navigator.pop(dialogContext);
                                   },
                                   child: const Text('انتقال'),
@@ -1560,10 +1580,13 @@ class _MushafBookReaderState extends State<MushafBookReader> {
                 ),
               ),
             ),
-            Expanded(child: PageView.builder(
+            Expanded(child: LayoutBuilder(builder: (context, constraints) {
+              _pageExtent = constraints.maxHeight;
+              return ListView.builder(
               controller: controller,
               itemCount: pages.length,
-              onPageChanged: (value) { setState(() => index = value); ReadingMarks.saveLast('mushaf_pages', value.toDouble()); },
+              itemExtent: _pageExtent,
+              padding: EdgeInsets.zero,
               itemBuilder: (context, pageIndex) {
                 final pageNumber = pageIndex + 1;
                 return Container(
@@ -1607,7 +1630,8 @@ class _MushafBookReaderState extends State<MushafBookReader> {
                   ),
                 );
               },
-            )),
+            );
+            })),
             Material(
               elevation: 10,
               color: Colors.white,
@@ -1615,15 +1639,15 @@ class _MushafBookReaderState extends State<MushafBookReader> {
                 mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                 children: [
                   IconButton(tooltip: 'إغلاق المصحف', visualDensity: VisualDensity.compact, onPressed: () => Navigator.of(context).pop(), icon: const Icon(Icons.close, color: green, size: 21)),
-                  IconButton(tooltip: 'الصفحة السابقة', visualDensity: VisualDensity.compact, onPressed: index == 0 ? null : () => controller.previousPage(duration: const Duration(milliseconds: 250), curve: Curves.easeInOut), icon: const Icon(Icons.chevron_right, color: green, size: 23)),
+                  IconButton(tooltip: 'الصفحة السابقة', visualDensity: VisualDensity.compact, onPressed: index == 0 ? null : () => _jumpToPage(index - 1), icon: const Icon(Icons.chevron_right, color: green, size: 23)),
                   ReadingMarksControls(
                     compact: true,
                     section: 'mushaf_pages',
                     label: 'قرآن مجيد - صفحة ${index + 1}',
                     getPosition: () => index.toDouble(),
-                    onJump: (value) => controller.jumpToPage(value.round().clamp(0, 603).toInt()),
+                    onJump: (value) => _jumpToPage(value.round().clamp(0, 603).toInt()),
                   ),
-                  IconButton(tooltip: 'الصفحة التالية', visualDensity: VisualDensity.compact, onPressed: index >= 603 ? null : () => controller.nextPage(duration: const Duration(milliseconds: 250), curve: Curves.easeInOut), icon: const Icon(Icons.chevron_left, color: green, size: 23)),
+                  IconButton(tooltip: 'الصفحة التالية', visualDensity: VisualDensity.compact, onPressed: index >= 603 ? null : () => _jumpToPage(index + 1), icon: const Icon(Icons.chevron_left, color: green, size: 23)),
                   IconButton(tooltip: 'رقم الصفحة', visualDensity: VisualDensity.compact, onPressed: () => showDialog<void>(context: context, builder: (dialogContext) => AlertDialog(
                     title: const Text('رقم الصفحة'),
                     content: Text('أنت في الصفحة ${index + 1} من 604'),
