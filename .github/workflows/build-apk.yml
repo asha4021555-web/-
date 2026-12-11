@@ -640,7 +640,14 @@ jobs:
               s = s.replace('</application>', receivers + '\n</application>', 1)
           adhan_components = '''
               <receiver android:name=".AdhanAlarmReceiver" android:enabled="true" android:exported="false" />
-              <receiver android:name=".PrayerModeReceiver" android:enabled="true" android:exported="false" />
+              <receiver android:name=".PrayerModeReceiver" android:enabled="true" android:exported="false">
+                  <intent-filter>
+                      <action android:name="android.intent.action.BOOT_COMPLETED"/>
+                      <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+                      <action android:name="android.intent.action.QUICKBOOT_POWERON"/>
+                      <action android:name="com.htc.intent.action.QUICKBOOT_POWERON"/>
+                  </intent-filter>
+              </receiver>
               <service android:name=".AdhanPlaybackService" android:enabled="true" android:exported="false" android:foregroundServiceType="mediaPlayback" />
           '''
           if 'AdhanAlarmReceiver' not in s:
@@ -713,6 +720,11 @@ jobs:
                                   try {{
                                       val starts = call.argument<List<Number>>("starts") ?: emptyList()
                                       val restores = call.argument<List<Number>>("restores") ?: emptyList()
+                                      // Persist schedules so the native receiver can restore them after reboot.
+                                      getSharedPreferences("noor_prayer_mode_schedule", Context.MODE_PRIVATE).edit()
+                                          .putString("starts", starts.joinToString(",") { it.toLong().toString() })
+                                          .putString("restores", restores.joinToString(",") { it.toLong().toString() })
+                                          .apply()
                                       val manager = getSystemService(Context.ALARM_SERVICE) as AlarmManager
                                       for (id in 4500..4569) {{
                                           val old = PendingIntent.getBroadcast(this, id, Intent(this, PrayerModeReceiver::class.java).setAction(packageName + ".SILENCE_START"), PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE)
@@ -828,7 +840,8 @@ jobs:
           import android.content.BroadcastReceiver
           import android.content.Context
           import android.content.Intent
-
+          import android.app.AlarmManager
+          import android.app.PendingIntent
           import android.app.NotificationManager
           import android.media.AudioManager
           import android.os.Build
@@ -841,8 +854,57 @@ jobs:
                   val startAction = context.packageName + ".SILENCE_START"
                   val restoreAction = context.packageName + ".SILENCE_RESTORE"
                   val cancelAction = context.packageName + ".SILENCE_CANCEL"
+                  val isBoot = action == Intent.ACTION_BOOT_COMPLETED ||
+                      action == Intent.ACTION_MY_PACKAGE_REPLACED ||
+                      action == "android.intent.action.QUICKBOOT_POWERON" ||
+                      action == "com.htc.intent.action.QUICKBOOT_POWERON"
+
+                  if (isBoot) {{
+                      val saved = context.getSharedPreferences("noor_prayer_mode_schedule", Context.MODE_PRIVATE)
+                      val starts = saved.getString("starts", "").orEmpty().split(",").mapNotNull {{ it.toLongOrNull() }}
+                      val restores = saved.getString("restores", "").orEmpty().split(",").mapNotNull {{ it.toLongOrNull() }}
+                      val manager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+                      val now = System.currentTimeMillis()
+                      try {{
+                          starts.forEachIndexed {{ index, timestamp ->
+                              if (timestamp > now) {{
+                                  val restoreAt = restores.getOrNull(index) ?: timestamp + 30 * 60 * 1000L
+                                  val alarmIntent = Intent(context, PrayerModeReceiver::class.java)
+                                      .setAction(startAction).putExtra("restore_at", restoreAt)
+                                  val pending = PendingIntent.getBroadcast(context, 4500 + index, alarmIntent,
+                                      PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+                                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, timestamp, pending)
+                                  else manager.setExact(AlarmManager.RTC_WAKEUP, timestamp, pending)
+                              }}
+                          }}
+                          restores.forEachIndexed {{ index, timestamp ->
+                              if (timestamp > now) {{
+                                  val alarmIntent = Intent(context, PrayerModeReceiver::class.java)
+                                      .setAction(restoreAction).putExtra("restore_at", timestamp)
+                                  val pending = PendingIntent.getBroadcast(context, 4600 + index, alarmIntent,
+                                      PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+                                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, timestamp, pending)
+                                  else manager.setExact(AlarmManager.RTC_WAKEUP, timestamp, pending)
+                              }}
+                          }}
+                      }} catch (_: SecurityException) {{ }}
+                      if (prefs.getBoolean("active", false)) {{
+                          val restoreAt = prefs.getLong("restore_at", 0L)
+                          if (restoreAt > now) {{
+                              audio.ringerMode = AudioManager.RINGER_MODE_VIBRATE
+                          }} else {{
+                              audio.ringerMode = AudioManager.RINGER_MODE_NORMAL
+                              prefs.edit().putBoolean("active", false).remove("restore_at").remove("original_ringer").apply()
+                          }}
+                      }}
+                      return
+                  }}
 
                   if (action == startAction) {{
+                      val requestedRestore = intent.getLongExtra("restore_at", 0L)
+                      // A delayed start alarm must never switch the phone to vibrate
+                      // after its matching restore time has already passed.
+                      if (requestedRestore <= System.currentTimeMillis()) return
                       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {{
                           val policy = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
                           if (!policy.isNotificationPolicyAccessGranted) return
@@ -850,7 +912,6 @@ jobs:
                       if (!prefs.getBoolean("active", false)) {{
                           prefs.edit().putInt("original_ringer", audio.ringerMode).apply()
                       }}
-                      val requestedRestore = intent.getLongExtra("restore_at", System.currentTimeMillis() + 30 * 60 * 1000L)
                       val latestRestore = maxOf(prefs.getLong("restore_at", 0L), requestedRestore)
                       prefs.edit().putBoolean("active", true).putLong("restore_at", latestRestore).apply()
                       audio.ringerMode = AudioManager.RINGER_MODE_VIBRATE
