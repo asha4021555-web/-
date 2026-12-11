@@ -353,6 +353,7 @@ class _PrayerPageState extends State<PrayerPage> with WidgetsBindingObserver {
   int vibrateBefore=2;
   int vibrateAfter=5;
   bool hasExactAlarmAccess=false;
+  bool hasNotificationPolicyAccess=false;
   final Map<String,int> iqamaDelays={'fajr':10,'dhuhr':10,'asr':10,'maghrib':5,'isha':10};
   final Map<String,TextEditingController> iqamaControllers={};
   double iqamaVolume=1.0;
@@ -566,20 +567,33 @@ class _PrayerPageState extends State<PrayerPage> with WidgetsBindingObserver {
     final c=coordinates;
     if(c==null)return;
     if(autoVibrate){
+      final policy=await _adhanChannel.invokeMethod<bool>('hasNotificationPolicyAccess')??false;
+      if(!policy) throw Exception('اسمح للتطبيق بتغيير وضع الرنين من إعدادات الوصول إلى سياسة الإشعارات.');
       final exact=await _adhanChannel.invokeMethod<bool>('hasExactAlarmAccess')??false;
       if(!exact) throw Exception('اسمح أولًا بالتنبيهات الدقيقة من زر الصلاحية الموجود في إعدادات الاهتزاز.');
     }
     await _scheduleAlerts(c,iqamaDelays,methodKey,audioPath,iqamaAudioPath,adhanVolume,iqamaVolume,autoVibrate,vibrateBefore,vibrateAfter);
   }
   Future<void> _updateVibratePermission() async {
-    var exact=false;
-    try { exact=await _adhanChannel.invokeMethod<bool>('hasExactAlarmAccess')??false; } catch (_) {}
-    final newlyGranted=exact&&!hasExactAlarmAccess;
-    if(mounted && exact!=hasExactAlarmAccess)setState(()=>hasExactAlarmAccess=exact);
-    if(newlyGranted && alerts && autoVibrate) {
-      try { await _refresh(); }
+    var exact=false, policy=false;
+    try {
+      exact=await _adhanChannel.invokeMethod<bool>('hasExactAlarmAccess')??false;
+      policy=await _adhanChannel.invokeMethod<bool>('hasNotificationPolicyAccess')??false;
+    } catch (_) {}
+    final newlyGranted=(exact&&!hasExactAlarmAccess)||(policy&&!hasNotificationPolicyAccess);
+    if(mounted && (exact!=hasExactAlarmAccess || policy!=hasNotificationPolicyAccess)) {
+      setState(() { hasExactAlarmAccess=exact; hasNotificationPolicyAccess=policy; });
+    }
+    if(newlyGranted && alerts && autoVibrate && exact && policy) {
+      try { await _refresh(); _msg('تم تفعيل صلاحيات الاهتزاز والعودة للرنين.'); }
       catch(e) { _msg('تعذر إعادة ضبط الاهتزاز التلقائي: ${e.toString()}'); }
     }
+  }
+  Future<void> _requestNotificationPolicyPermission() async {
+    try {
+      await _adhanChannel.invokeMethod('requestNotificationPolicyAccess');
+      _msg('فعّل السماح لتطبيق نور الإسلام بالتحكم في وضع عدم الإزعاج، ثم ارجع للتطبيق.');
+    } catch(e) { _msg('تعذر فتح إعداد الصلاحية: $e'); }
   }
   Future<void> _requestExactAlarmPermission() async {
     try {
@@ -595,6 +609,11 @@ class _PrayerPageState extends State<PrayerPage> with WidgetsBindingObserver {
     if(!value) {
       // Clearing the schedule also tells Android to release an active vibrate window.
       await _adhanChannel.invokeMethod('scheduleSilence',{'starts':<int>[],'restores':<int>[]}).catchError((_) {});
+      return;
+    }
+    final policy=await _adhanChannel.invokeMethod<bool>('hasNotificationPolicyAccess')??false;
+    if(!policy) {
+      await _requestNotificationPolicyPermission();
       return;
     }
     if(alerts) {
@@ -847,7 +866,9 @@ class _PrayerPageState extends State<PrayerPage> with WidgetsBindingObserver {
         if(autoVibrate) ...[
           Row(children:[const Expanded(child:Text('بدء الاهتزاز قبل الإقامة')),DropdownButton<int>(value:vibrateBefore,items:({1,2,3,5,10,15,20,30,40,vibrateBefore}.toList()..sort()).map((v)=>DropdownMenuItem(value:v,child:Text('$v دقيقة'))).toList(),onChanged:(v)=>v==null?null:_setVibrateTiming(before:v))]),
           Row(children:[const Expanded(child:Text('الرجوع لوضع الرنين بعد الإقامة')),DropdownButton<int>(value:vibrateAfter,items:({1,2,3,5,10,15,20,30,40,vibrateAfter}.toList()..sort()).map((v)=>DropdownMenuItem(value:v,child:Text('$v دقيقة'))).toList(),onChanged:(v)=>v==null?null:_setVibrateTiming(after:v))]),
-          Text(hasExactAlarmAccess?'صلاحية التنبيهات الدقيقة مفعّلة':'يلزم السماح بالتنبيهات الدقيقة حتى يعمل الرجوع للرنين في موعده.',style:TextStyle(fontSize:12,color:hasExactAlarmAccess?_green:Colors.deepOrange)),
+          Text(hasNotificationPolicyAccess?'صلاحية تغيير وضع الرنين مفعّلة':'يلزم السماح للتطبيق بالتحكم في وضع الرنين؛ بدونها لن يستطيع فك الصامت تلقائيًا.',style:TextStyle(fontSize:12,color:hasNotificationPolicyAccess?_green:Colors.deepOrange)),
+          if(!hasNotificationPolicyAccess) OutlinedButton.icon(onPressed:_requestNotificationPolicyPermission,icon:const Icon(Icons.notifications_active_outlined),label:const Text('السماح بتغيير وضع الرنين')),
+          Text(hasExactAlarmAccess?'صلاحية التنبيهات الدقيقة مفعّلة':'يلزم السماح بالتنبيهات الدقيقة حتى يعمل التحويل في موعده.',style:TextStyle(fontSize:12,color:hasExactAlarmAccess?_green:Colors.deepOrange)),
           if(!hasExactAlarmAccess) OutlinedButton.icon(onPressed:_requestExactAlarmPermission,icon:const Icon(Icons.alarm),label:const Text('السماح بالتنبيهات الدقيقة')),
         ],
       ]))),
