@@ -23,7 +23,7 @@ LOCAL_TEXT = Path("assets/quran-uthmani.txt")
 TANWEEN = {
     "\u064b": "fathatan", "\u08f0": "fathatan",
     "\u064c": "dammatan", "\u08f1": "dammatan",
-    "\u064d": "kasratan", "\u08f2": "kasratan", "\u06ed": "kasratan",
+    "\u064d": "kasratan", "\u08f2": "kasratan",
 }
 
 def fail(message):
