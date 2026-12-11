@@ -57,19 +57,43 @@ def letter_tokens(text):
 def tanween_signature(text):
     text = strip_ayah_marker(text)
     text = unicodedata.normalize("NFKD", text)
+    short_vowels = {
+        "\u064e": "fathatan",
+        "\u064f": "dammatan",
+        "\u0650": "kasratan",
+    }
     letter_index = -1
+    current_letter = ""
+    last_short_vowel = None
     found = []
+    found_at = set()
     for ch in text:
         if ch.isspace() or ch == "ـ" or ch in "۞۩":
             continue
         mark_type = TANWEEN.get(ch)
         if mark_type is not None:
             found.append((letter_index, mark_type))
+            found_at.add(letter_index)
+            continue
+        # KFGQPC may write iqlab tanween as a short vowel followed by
+        # the small high meem (ۢ), while Tanzil writes the explicit tanween
+        # vowel. Treat these as the same only when attached to a non-noon
+        # final letter; a noon sakinah + ۢ is not tanween.
+        if ch == "\u06e2":
+            inferred = short_vowels.get(last_short_vowel)
+            if current_letter != "ن" and inferred is not None and letter_index not in found_at:
+                found.append((letter_index, inferred))
+                found_at.add(letter_index)
+            continue
+        if ch in short_vowels:
+            last_short_vowel = ch
             continue
         if unicodedata.category(ch).startswith("M"):
             continue
         if unicodedata.category(ch).startswith("L"):
             letter_index += 1
+            current_letter = ch
+            last_short_vowel = None
     return found
 
 def main():
