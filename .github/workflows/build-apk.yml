@@ -418,15 +418,37 @@ jobs:
       - name: Bundle verified Madinah Mushaf page boundaries
         run: |
           curl --fail --location --retry 3 \
-            https://raw.githubusercontent.com/Mushaf-Learning/quran-text/main/metadata/pages.json \
+            https://raw.githubusercontent.com/Mushaf-Learning/quran-text/af982bc35c986c06261c10afdf9751e711bcbf6/metadata/pages.json \
             --output assets/quran-pages.json
           python3 - <<'PY'
           import json
           from pathlib import Path
+
+          counts = [7,286,200,176,120,165,206,75,129,109,123,111,43,52,99,128,111,110,98,135,112,78,118,64,77,227,93,88,69,60,34,30,73,54,45,83,182,88,75,85,54,53,89,59,37,35,38,29,18,45,60,49,62,55,78,96,29,22,24,13,14,11,11,18,12,12,30,52,52,44,28,28,20,56,40,31,50,40,46,42,29,19,36,25,22,17,19,26,30,20,15,21,11,8,8,19,5,8,8,11,11,8,3,9,5,4,7,3,6,3,5,4,5,6]
           pages = json.loads(Path('assets/quran-pages.json').read_text(encoding='utf-8'))
-          if len(pages) != 604 or [x.get('page') for x in pages] != list(range(1, 605)):
-              raise SystemExit('Invalid Madinah Mushaf page mapping')
-          print('Verified Madinah Mushaf pages:', len(pages))
+          if len(counts) != 114 or sum(counts) != 6236:
+              raise SystemExit('Internal surah ayah counts are invalid')
+          if len(pages) != 604:
+              raise SystemExit(f'Expected 604 page starts, got {len(pages)}')
+
+          def global_index(sura, aya):
+              if not 1 <= sura <= 114 or not 1 <= aya <= counts[sura - 1]:
+                  raise SystemExit(f'Invalid page start {sura}:{aya}')
+              return sum(counts[:sura - 1]) + aya - 1
+
+          previous = -1
+          for expected_page, entry in enumerate(pages, start=1):
+              if entry.get('page') != expected_page:
+                  raise SystemExit(f'Page numbering error at record {expected_page}')
+              current = global_index(int(entry.get('sura', 0)), int(entry.get('aya', 0)))
+              if current <= previous:
+                  raise SystemExit(f'Page starts are duplicated or out of order at page {expected_page}')
+              if expected_page == 1 and current != 0:
+                  raise SystemExit('Page 1 must start at Al-Fatiha 1:1')
+              previous = current
+          if (pages[-1].get('sura'), pages[-1].get('aya')) != (112, 1):
+              raise SystemExit('Page 604 must start at Al-Ikhlas 112:1')
+          print('Verified all 604 ordered Madinah page starts, surah/ayah bounds, and page labels.')
           PY
 
       - name: Bundle all 604 original full-resolution Mushaf page images
@@ -524,12 +546,11 @@ jobs:
               raise SystemExit('Quran asset is missing Tanzil pause marks (waqf).')
           Path('assets/quran-uthmani.txt').write_text(text, encoding='utf-8')
           print('Verified complete Tanzil Uthmani Quran with waqf marks:', len(verses), 'ayahs')
+          PY
 
-      - name: Audit every Quran ayah against KFGQPC Hafs reference
+      - name: Audit Quran letters, word boundaries, and every tanween mark
         run: |
           python3 tools/verify_quran_kfgqpc.py
-
-          PY
 
       - name: Bundle verified Quran surah and quarter markers
         run: |
