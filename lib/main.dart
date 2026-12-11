@@ -1164,7 +1164,7 @@ class _ContinuousQuranReaderState extends State<ContinuousQuranReader> {
                         child: Text(
                           'سُورَةُ ${quranSurahNames[block.surah - 1]}',
                           textAlign: TextAlign.center,
-                          style: TextStyle(fontFamily: 'Amiri', fontSize: 26,
+                          style: TextStyle(fontFamily: 'AmiriQuran', fontSize: 26,
                               fontWeight: FontWeight.bold, color: readerText),
                         ),
                       ),
@@ -1174,7 +1174,7 @@ class _ContinuousQuranReaderState extends State<ContinuousQuranReader> {
                           'بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ',
                           textAlign: TextAlign.center,
                           style: TextStyle(
-                            fontFamily: 'Amiri',
+                            fontFamily: 'AmiriQuran',
                             fontSize: _fontSize.clamp(18.0, 34.0).toDouble(),
                             height: 1.8,
                             color: const Color(0xFFB3261E),
@@ -1192,7 +1192,7 @@ class _ContinuousQuranReaderState extends State<ContinuousQuranReader> {
                     child: Text(
                       '— صفحة ${_arabicDigits(block.pageNumber!)} —',
                       style: TextStyle(
-                        fontFamily: 'Amiri',
+                        fontFamily: 'AmiriQuran',
                         fontSize: 16,
                         fontWeight: FontWeight.bold,
                         color: darkMode ? Colors.white54 : const Color(0xFF806F55),
@@ -1214,7 +1214,7 @@ class _ContinuousQuranReaderState extends State<ContinuousQuranReader> {
                       ),
                       child: Text(
                         '۞ الربع ${_arabicDigits(block.quarterNumber!)}',
-                        style: TextStyle(fontFamily: 'Amiri', fontSize: 18,
+                        style: TextStyle(fontFamily: 'AmiriQuran', fontSize: 18,
                             fontWeight: FontWeight.bold, color: readerText),
                       ),
                     ),
@@ -1234,7 +1234,7 @@ class _ContinuousQuranReaderState extends State<ContinuousQuranReader> {
                   softWrap: true,
                   overflow: TextOverflow.visible,
                   textWidthBasis: TextWidthBasis.parent,
-                  style: TextStyle(fontFamily: 'Amiri', fontSize: _fontSize,
+                  style: TextStyle(fontFamily: 'AmiriQuran', fontSize: _fontSize,
                       height: 2.0, color: readerText),
                 ),
               );
