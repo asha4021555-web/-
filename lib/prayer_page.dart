@@ -352,7 +352,6 @@ class _PrayerPageState extends State<PrayerPage> with WidgetsBindingObserver {
   bool autoVibrate=false;
   int vibrateBefore=2;
   int vibrateAfter=5;
-  bool hasNotificationPolicyAccess=false;
   bool hasExactAlarmAccess=false;
   final Map<String,int> iqamaDelays={'fajr':10,'dhuhr':10,'asr':10,'maghrib':5,'isha':10};
   final Map<String,TextEditingController> iqamaControllers={};
@@ -569,30 +568,24 @@ class _PrayerPageState extends State<PrayerPage> with WidgetsBindingObserver {
     if(autoVibrate){
       final exact=await _adhanChannel.invokeMethod<bool>('hasExactAlarmAccess')??false;
       if(!exact) throw Exception('اسمح أولًا بالتنبيهات الدقيقة من زر الصلاحية الموجود في إعدادات الاهتزاز.');
-      final policy=await _adhanChannel.invokeMethod<bool>('hasNotificationPolicyAccess')??false;
-      if(!policy) throw Exception('اسمح للتطبيق بالتحكم في وضع الرنين من زر الصلاحية الموجود في إعدادات الاهتزاز.');
     }
     await _scheduleAlerts(c,iqamaDelays,methodKey,audioPath,iqamaAudioPath,adhanVolume,iqamaVolume,autoVibrate,vibrateBefore,vibrateAfter);
   }
   Future<void> _updateVibratePermission() async {
-    var granted=false, exact=false;
-    try { granted=await _adhanChannel.invokeMethod<bool>('hasNotificationPolicyAccess')??false; } catch (_) {}
+    var exact=false;
     try { exact=await _adhanChannel.invokeMethod<bool>('hasExactAlarmAccess')??false; } catch (_) {}
-    final newlyGranted=(granted&&!hasNotificationPolicyAccess)||(exact&&!hasExactAlarmAccess);
-    if(mounted && (granted!=hasNotificationPolicyAccess||exact!=hasExactAlarmAccess))setState(() { hasNotificationPolicyAccess=granted; hasExactAlarmAccess=exact; });
-    if(newlyGranted && alerts && autoVibrate && granted && exact) await _refresh();
+    final newlyGranted=exact&&!hasExactAlarmAccess;
+    if(mounted && exact!=hasExactAlarmAccess)setState(()=>hasExactAlarmAccess=exact);
+    if(newlyGranted && alerts && autoVibrate) {
+      try { await _refresh(); }
+      catch(e) { _msg('تعذر إعادة ضبط الاهتزاز التلقائي: ${e.toString()}'); }
+    }
   }
   Future<void> _requestExactAlarmPermission() async {
     try {
       await _adhanChannel.invokeMethod('requestExactAlarmAccess');
       _msg('فعّل السماح بالتنبيهات الدقيقة للتطبيق، ثم ارجع إليه.');
     } catch(e) { _msg('تعذر فتح إعداد التنبيهات الدقيقة: $e'); }
-  }
-  Future<void> _requestVibratePermission() async {
-    try {
-      await _adhanChannel.invokeMethod('requestNotificationPolicyAccess');
-      _msg('افتح إعدادات صلاحية التطبيق واسمح بالتحكم في وضع الرنين. التطبيق سيستخدم الاهتزاز فقط، وليس عدم الإزعاج.');
-    } catch(e) { _msg('تعذر فتح إعداد الصلاحية: $e'); }
   }
   Future<void> _setAutoVibrate(bool value) async {
     final prefs=await SharedPreferences.getInstance();
@@ -854,8 +847,6 @@ class _PrayerPageState extends State<PrayerPage> with WidgetsBindingObserver {
         if(autoVibrate) ...[
           Row(children:[const Expanded(child:Text('بدء الاهتزاز قبل الإقامة')),DropdownButton<int>(value:vibrateBefore,items:({1,2,3,5,10,15,20,30,40,vibrateBefore}.toList()..sort()).map((v)=>DropdownMenuItem(value:v,child:Text('$v دقيقة'))).toList(),onChanged:(v)=>v==null?null:_setVibrateTiming(before:v))]),
           Row(children:[const Expanded(child:Text('الرجوع لوضع الرنين بعد الإقامة')),DropdownButton<int>(value:vibrateAfter,items:({1,2,3,5,10,15,20,30,40,vibrateAfter}.toList()..sort()).map((v)=>DropdownMenuItem(value:v,child:Text('$v دقيقة'))).toList(),onChanged:(v)=>v==null?null:_setVibrateTiming(after:v))]),
-          Text(hasNotificationPolicyAccess?'صلاحية التحكم في وضع الرنين مفعّلة':'يلزم السماح بالتحكم في وضع الرنين.',style:TextStyle(fontSize:12,color:hasNotificationPolicyAccess?_green:Colors.deepOrange)),
-          if(!hasNotificationPolicyAccess) OutlinedButton.icon(onPressed:_requestVibratePermission,icon:const Icon(Icons.vibration),label:const Text('منح صلاحية وضع الاهتزاز')),
           Text(hasExactAlarmAccess?'صلاحية التنبيهات الدقيقة مفعّلة':'يلزم السماح بالتنبيهات الدقيقة حتى يعمل الرجوع للرنين في موعده.',style:TextStyle(fontSize:12,color:hasExactAlarmAccess?_green:Colors.deepOrange)),
           if(!hasExactAlarmAccess) OutlinedButton.icon(onPressed:_requestExactAlarmPermission,icon:const Icon(Icons.alarm),label:const Text('السماح بالتنبيهات الدقيقة')),
         ],
