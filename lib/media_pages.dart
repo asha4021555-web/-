@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 import 'package:just_audio/just_audio.dart';
+import 'package:just_audio_background/just_audio_background.dart';
 
 const _liveQuranUrl = 'https://win.holol.com/live/quran/playlist.m3u8';
 const _liveSunnahUrl = 'https://win.holol.com/live/sunnah/playlist.m3u8';
@@ -101,7 +102,15 @@ class _QuranRadioPlayerPageState extends State<_QuranRadioPlayerPage> {
     for (final url in [widget.streamUrl, ...widget.fallbackUrls]) {
       try {
         await _sharedPlayer.stop();
-        await _sharedPlayer.setAudioSource(AudioSource.uri(Uri.parse(url)));
+        await _sharedPlayer.setAudioSource(AudioSource.uri(
+          Uri.parse(url),
+          tag: MediaItem(
+            id: 'radio-${widget.title}',
+            album: 'نور الإسلام | Noor Al-Islam',
+            title: widget.title,
+            artist: 'بث مباشر',
+          ),
+        ));
         unawaited(_sharedPlayer.play());
         if (mounted) setState(() => _loading = false);
         return;
@@ -165,10 +174,20 @@ class _QuranRadioPlayerPageState extends State<_QuranRadioPlayerPage> {
                 stream: _sharedPlayer.playerStateStream,
                 builder: (context, snapshot) {
                   final playing = snapshot.data?.playing ?? false;
-                  return FilledButton.icon(
-                    onPressed: () => playing ? _sharedPlayer.pause() : _sharedPlayer.play(),
-                    icon: Icon(playing ? Icons.pause : Icons.play_arrow),
-                    label: Text(playing ? 'إيقاف مؤقت' : 'استئناف البث'),
+                  return Column(
+                    children: [
+                      FilledButton.icon(
+                        onPressed: () => playing ? _sharedPlayer.pause() : _sharedPlayer.play(),
+                        icon: Icon(playing ? Icons.pause : Icons.play_arrow),
+                        label: Text(playing ? 'إيقاف مؤقت' : 'استئناف البث'),
+                      ),
+                      const SizedBox(height: 10),
+                      OutlinedButton.icon(
+                        onPressed: () => _sharedPlayer.stop(),
+                        icon: const Icon(Icons.stop),
+                        label: const Text('إغلاق الراديو'),
+                      ),
+                    ],
                   );
                 },
               ),

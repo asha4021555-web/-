@@ -666,6 +666,31 @@ jobs:
           '''
           if 'AdhanAlarmReceiver' not in s:
               s = s.replace('</application>', adhan_components + '\n</application>', 1)
+          # Configure the media session used by the radio lock-screen controls.
+          if 'xmlns:tools=' not in s:
+              s = s.replace('<manifest xmlns:android=', '<manifest xmlns:tools="http://schemas.android.com/tools" xmlns:android=', 1)
+          if 'android:label=' in s:
+              import re
+              s = re.sub(r'android:label="[^"]*"', 'android:label="نور الإسلام | Noor Al-Islam"', s, count=1)
+          else:
+              s = s.replace('<application', '<application android:label="نور الإسلام | Noor Al-Islam"', 1)
+          media_components = '''
+              <service android:name="com.ryanheise.audioservice.AudioService"
+                  android:foregroundServiceType="mediaPlayback"
+                  android:exported="true" tools:ignore="Instantiatable">
+                  <intent-filter>
+                      <action android:name="android.media.browse.MediaBrowserService" />
+                  </intent-filter>
+              </service>
+              <receiver android:name="com.ryanheise.audioservice.MediaButtonReceiver"
+                  android:exported="true" tools:ignore="Instantiatable">
+                  <intent-filter>
+                      <action android:name="android.intent.action.MEDIA_BUTTON" />
+                  </intent-filter>
+              </receiver>
+          '''
+          if 'com.ryanheise.audioservice.AudioService' not in s:
+              s = s.replace('</application>', media_components + '\\n</application>', 1)
           p.write_text(s)
 
           import re
@@ -689,11 +714,11 @@ jobs:
           import android.provider.Settings
           import android.net.Uri
           import android.os.Build
-          import io.flutter.embedding.android.FlutterActivity
+          import com.ryanheise.audioservice.AudioServiceActivity
           import io.flutter.embedding.engine.FlutterEngine
           import io.flutter.plugin.common.MethodChannel
 
-          class MainActivity : FlutterActivity() {{
+          class MainActivity : AudioServiceActivity() {{
               override fun configureFlutterEngine(flutterEngine: FlutterEngine) {{
                   super.configureFlutterEngine(flutterEngine)
                   MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "noor_adhan_background")

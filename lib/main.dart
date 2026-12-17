@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:home_widget/home_widget.dart';
+import 'package:just_audio_background/just_audio_background.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
@@ -23,7 +24,12 @@ final ValueNotifier<Uri?> initialWidgetLaunch = ValueNotifier(null);
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  // Show the app immediately; initialise background audio only when radio is opened.
+  await JustAudioBackground.init(
+    androidNotificationChannelId: 'com.nooralislam.channel.radio',
+    androidNotificationChannelName: 'إذاعة نور الإسلام',
+    androidNotificationChannelDescription: 'التحكم في البث الإذاعي المباشر',
+    androidNotificationOngoing: true,
+  );
   runApp(const NoorApp());
   unawaited(_loadStartupSettings());
 }
@@ -58,7 +64,7 @@ class NoorApp extends StatelessWidget {
     valueListenable: appThemeMode,
     builder: (context, mode, _) => MaterialApp(
       debugShowCheckedModeBanner: false,
-      title: 'نور الإسلام',
+      title: 'نور الإسلام | Noor Al-Islam',
       themeMode: mode,
       theme: ThemeData(
         useMaterial3: true,
