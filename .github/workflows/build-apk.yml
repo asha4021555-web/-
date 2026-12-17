@@ -1251,7 +1251,12 @@ jobs:
           PY
 
       - name: Build installable APK for 32-bit and 64-bit ARM (permanent release signing)
-        run: flutter build apk --release --target-platform android-arm,android-arm64
+        run: |
+          # Increment the user-visible patch version on every workflow run.
+          PATCH_VERSION=$((GITHUB_RUN_NUMBER - 360))
+          if [ "$PATCH_VERSION" -lt 8 ]; then PATCH_VERSION=8; fi
+          echo "Building app version 1.0.$PATCH_VERSION (internal build $GITHUB_RUN_NUMBER)"
+          flutter build apk --release --build-name="1.0.$PATCH_VERSION" --build-number="$GITHUB_RUN_NUMBER" --target-platform android-arm,android-arm64
 
       - name: Upload Android release files
         uses: actions/upload-artifact@v4
