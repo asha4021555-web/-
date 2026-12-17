@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:video_player/video_player.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:just_audio_background/just_audio_background.dart';
@@ -289,6 +290,33 @@ class _LivePlayerPageState extends State<_LivePlayerPage> {
     _initialize();
   }
 
+  bool _fullscreen = false;
+
+  Future<void> _toggleFullscreen() async {
+    if (_fullscreen) {
+      await SystemChrome.setPreferredOrientations([
+        DeviceOrientation.portraitUp,
+      ]);
+      await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    } else {
+      await SystemChrome.setPreferredOrientations([
+        DeviceOrientation.landscapeLeft,
+        DeviceOrientation.landscapeRight,
+      ]);
+      await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+    }
+    if (mounted) setState(() => _fullscreen = !_fullscreen);
+  }
+
+  Future<void> _exitFullscreen() async {
+    if (!_fullscreen) return;
+    await SystemChrome.setPreferredOrientations([
+      DeviceOrientation.portraitUp,
+    ]);
+    await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    if (mounted) setState(() => _fullscreen = false);
+  }
+
   Future<void> _initialize() async {
     try {
       await _player.initialize();
@@ -303,13 +331,18 @@ class _LivePlayerPageState extends State<_LivePlayerPage> {
 
   @override
   void dispose() {
+    if (_fullscreen) {
+      SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
+      SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    }
     _player.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
+    backgroundColor: _fullscreen ? Colors.black : null,
+    appBar: _fullscreen ? null : AppBar(
       title: Text(widget.title),
       backgroundColor: const Color(0xFF493326),
       foregroundColor: Colors.white,
@@ -337,19 +370,26 @@ class _LivePlayerPageState extends State<_LivePlayerPage> {
           )
         : !_ready
           ? const CircularProgressIndicator()
-          : AspectRatio(
-              aspectRatio: _player.value.aspectRatio,
+          : SizedBox.expand(
               child: Stack(
-                alignment: Alignment.bottomCenter,
+                fit: StackFit.expand,
                 children: [
-                  VideoPlayer(_player),
-                  VideoProgressIndicator(
-                    _player,
-                    allowScrubbing: false,
-                    colors: const VideoProgressColors(
-                      playedColor: Color(0xFFE8C77B),
-                      bufferedColor: Colors.white38,
-                      backgroundColor: Colors.black26,
+                  Center(
+                    child: AspectRatio(
+                      aspectRatio: _player.value.aspectRatio,
+                      child: VideoPlayer(_player),
+                    ),
+                  ),
+                  Align(
+                    alignment: Alignment.bottomCenter,
+                    child: VideoProgressIndicator(
+                      _player,
+                      allowScrubbing: false,
+                      colors: const VideoProgressColors(
+                        playedColor: Color(0xFFE8C77B),
+                        bufferedColor: Colors.white38,
+                        backgroundColor: Colors.black26,
+                      ),
                     ),
                   ),
                   Center(
@@ -362,6 +402,23 @@ class _LivePlayerPageState extends State<_LivePlayerPage> {
                       }),
                       icon: Icon(_player.value.isPlaying
                         ? Icons.pause : Icons.play_arrow),
+                    ),
+                  ),
+                  Positioned(
+                    top: 12,
+                    right: 12,
+                    child: SafeArea(
+                      child: IconButton.filled(
+                        tooltip: _fullscreen ? 'إنهاء ملء الشاشة' : 'ملء الشاشة',
+                        style: IconButton.styleFrom(
+                          backgroundColor: Colors.black54,
+                          foregroundColor: Colors.white,
+                        ),
+                        onPressed: _toggleFullscreen,
+                        icon: Icon(_fullscreen
+                          ? Icons.fullscreen_exit
+                          : Icons.fullscreen),
+                      ),
                     ),
                   ),
                 ],
