@@ -1176,7 +1176,79 @@ jobs:
       - name: Check Dart code
         run: flutter analyze --no-fatal-infos lib
 
-      - name: Build installable APK for 32-bit and 64-bit ARM (Android debug signing)
+      - name: Configure permanent Android release signing
+        env:
+          ANDROID_SIGNING_BUNDLE: ${{ secrets.ANDROID_SIGNING_BUNDLE }}
+        run: |
+          set -euo pipefail
+          if [ -z "${ANDROID_SIGNING_BUNDLE:-}" ]; then
+            echo "Missing repository secret: ANDROID_SIGNING_BUNDLE"
+            exit 1
+          fi
+          printf '%s' "$ANDROID_SIGNING_BUNDLE" | base64 --decode > /tmp/noor-signing.zip
+          mkdir -p /tmp/noor-signing
+          unzip -q /tmp/noor-signing.zip -d /tmp/noor-signing
+          cp /tmp/noor-signing/upload-keystore.jks android/upload-keystore.jks
+          cp /tmp/noor-signing/signing.properties android/key.properties
+          python3 - <<'PY'
+          from pathlib import Path
+          candidates = [Path('android/app/build.gradle.kts'), Path('android/app/build.gradle')]
+          gradle = next((p for p in candidates if p.exists()), None)
+          if gradle is None:
+              raise SystemExit('Android app Gradle file was not found')
+          content = gradle.read_text()
+          if 'nooralislamrelease' in content or 'key.properties' in content:
+              raise SystemExit('Signing configuration already exists; refusing to duplicate it')
+          if gradle.suffix == '.kts':
+              block = '''
+
+          val signingProps = java.util.Properties().apply {
+              load(rootProject.file("key.properties").inputStream())
+          }
+
+          android {
+              signingConfigs {
+                  create("release") {
+                      keyAlias = signingProps["keyAlias"] as String
+                      keyPassword = signingProps["keyPassword"] as String
+                      storePassword = signingProps["storePassword"] as String
+                      storeFile = file("../upload-keystore.jks")
+                  }
+              }
+              buildTypes {
+                  getByName("release") {
+                      signingConfig = signingConfigs.getByName("release")
+                  }
+              }
+          }
+          '''
+          else:
+              block = '''
+
+          def signingProps = new Properties()
+          signingProps.load(rootProject.file('key.properties').newInputStream())
+
+          android {
+              signingConfigs {
+                  release {
+                      keyAlias signingProps['keyAlias']
+                      keyPassword signingProps['keyPassword']
+                      storePassword signingProps['storePassword']
+                      storeFile file('../upload-keystore.jks')
+                  }
+              }
+              buildTypes {
+                  release {
+                      signingConfig signingConfigs.release
+                  }
+              }
+          }
+          '''
+          gradle.write_text(content + block)
+          print('Permanent release signing configured.')
+          PY
+
+      - name: Build installable APK for 32-bit and 64-bit ARM (permanent release signing)
         run: flutter build apk --release --target-platform android-arm,android-arm64
 
       - name: Upload Android release files
