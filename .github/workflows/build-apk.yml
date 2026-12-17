@@ -1190,6 +1190,9 @@ jobs:
           fi
           echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/noor-release-key.jks
           test -s android/app/noor-release-key.jks
+          echo "Validating release keystore, store password, and alias..."
+          keytool -list -keystore android/app/noor-release-key.jks -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null
+          echo "Keystore, store password, and alias are valid."
           python3 - <<'PY'
           from pathlib import Path
           import re
@@ -1206,7 +1209,7 @@ jobs:
                       storeFile = file("noor-release-key.jks")
                       storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD") ?: ""
                       keyAlias = System.getenv("ANDROID_KEY_ALIAS") ?: ""
-                      keyPassword = System.getenv("ANDROID_KEY_PASSWORD") ?: ""
+                      keyPassword = System.getenv("ANDROID_KEYSTORE_PASSWORD") ?: ""
                   }
               }
           '''
@@ -1224,7 +1227,7 @@ jobs:
                       storeFile file("noor-release-key.jks")
                       storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD") ?: ""
                       keyAlias System.getenv("ANDROID_KEY_ALIAS") ?: ""
-                      keyPassword System.getenv("ANDROID_KEY_PASSWORD") ?: ""
+                      keyPassword System.getenv("ANDROID_KEYSTORE_PASSWORD") ?: ""
                   }
               }
           '''
