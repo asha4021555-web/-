@@ -308,15 +308,6 @@ class _LivePlayerPageState extends State<_LivePlayerPage> {
     if (mounted) setState(() => _fullscreen = !_fullscreen);
   }
 
-  Future<void> _exitFullscreen() async {
-    if (!_fullscreen) return;
-    await SystemChrome.setPreferredOrientations([
-      DeviceOrientation.portraitUp,
-    ]);
-    await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
-    if (mounted) setState(() => _fullscreen = false);
-  }
-
   Future<void> _initialize() async {
     try {
       await _player.initialize();
