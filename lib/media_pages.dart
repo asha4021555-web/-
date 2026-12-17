@@ -110,6 +110,9 @@ class _QuranRadioPlayerPageState extends State<_QuranRadioPlayerPage> {
             album: 'نور الإسلام | Noor Al-Islam',
             title: widget.title,
             artist: 'بث مباشر',
+            isLive: true,
+            displayTitle: widget.title,
+            displaySubtitle: 'بث مباشر — نور الإسلام',
           ),
         ));
         unawaited(_sharedPlayer.play());

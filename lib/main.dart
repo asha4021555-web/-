@@ -29,6 +29,8 @@ Future<void> main() async {
     androidNotificationChannelName: 'إذاعة نور الإسلام',
     androidNotificationChannelDescription: 'التحكم في البث الإذاعي المباشر',
     androidNotificationOngoing: true,
+    androidStopForegroundOnPause: false,
+    androidNotificationClickStartsActivity: true,
   );
   runApp(const NoorApp());
   unawaited(_loadStartupSettings());
