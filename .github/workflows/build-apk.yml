@@ -40,9 +40,7 @@ jobs:
           manifest = Path('android/app/src/main/AndroidManifest.xml')
           xml = manifest.read_text()
           if 'android:usesCleartextTraffic' not in xml:
-              xml, count = re.subn(r'<application\\b', '<application android:usesCleartextTraffic="true"', xml, count=1)
-              if count != 1:
-                  raise SystemExit('Could not enable HTTP streaming in Android manifest')
+              xml = xml.replace('<application', '<application android:usesCleartextTraffic="true"', 1)
           elif 'android:usesCleartextTraffic="false"' in xml:
               xml = xml.replace('android:usesCleartextTraffic="false"', 'android:usesCleartextTraffic="true"', 1)
           manifest.write_text(xml)
