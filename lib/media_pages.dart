@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 import 'package:just_audio/just_audio.dart';
+import 'package:audio_service/audio_service.dart';
 
 const _liveQuranUrl = 'https://win.holol.com/live/quran/playlist.m3u8';
 const _liveSunnahUrl = 'https://win.holol.com/live/sunnah/playlist.m3u8';
@@ -78,7 +79,7 @@ class _QuranRadioPlayerPage extends StatefulWidget {
 }
 
 class _QuranRadioPlayerPageState extends State<_QuranRadioPlayerPage> {
-  final AudioPlayer _player = AudioPlayer();
+  static final AudioPlayer _player = AudioPlayer();
   bool _loading = true;
   String? _error;
 
@@ -91,20 +92,25 @@ class _QuranRadioPlayerPageState extends State<_QuranRadioPlayerPage> {
   Future<void> _start() async {
     if (mounted) setState(() { _loading = true; _error = null; });
     try {
-      await _player.setUrl(widget.streamUrl);
+      await _player.setAudioSource(AudioSource.uri(
+        Uri.parse(widget.streamUrl),
+        tag: MediaItem(id: widget.streamUrl, title: widget.title, artist: 'موسوعة نور الإسلام'),
+      ));
       await _player.play();
       if (mounted) setState(() => _loading = false);
-    } catch (_) {
+    } catch (error) {
+      debugPrint('Radio playback failed: $error');
       if (mounted) setState(() {
         _loading = false;
-        _error = 'تعذر تشغيل الإذاعة الآن. تحقق من الإنترنت وحاول مرة أخرى.';
+        _error = 'تعذر تشغيل الإذاعة: $error';
       });
     }
   }
 
   @override
   void dispose() {
-    _player.dispose();
+    // Keep the shared player alive; just_audio_background owns playback
+    // while the user leaves this page or locks the screen.
     super.dispose();
   }
 
