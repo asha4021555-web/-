@@ -1201,7 +1201,7 @@ jobs:
               raise SystemExit('Signing configuration already exists; refusing to duplicate it')
           if gradle.suffix == '.kts':
               if 'import java.util.Properties' not in content:
-                  content = 'import java.util.Properties\\n' + content
+                  content = 'import java.util.Properties\n' + content
               block = '''
 
           val signingProps = Properties().apply {
