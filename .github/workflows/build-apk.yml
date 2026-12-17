@@ -1294,7 +1294,7 @@ jobs:
             VERSION="1.0.8"
             if [ "$GITHUB_RUN_NUMBER" -eq 369 ]; then VERSION="1.0.9"; fi
           else
-            VERSION="1.$((GITHUB_RUN_NUMBER - 369)).0"
+            VERSION="1.$((GITHUB_RUN_NUMBER - 373)).0"
           fi
           echo "Building app version $VERSION (internal build $GITHUB_RUN_NUMBER)"
           flutter build apk --release --build-name="$VERSION" --build-number="$GITHUB_RUN_NUMBER" --target-platform android-arm,android-arm64
