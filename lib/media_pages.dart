@@ -21,10 +21,24 @@ class LiveChannelsPage extends StatelessWidget {
       ),
       _MediaCard(
         icon: Icons.radio,
+        title: 'إذاعة القرآن الكريم من السعودية',
+        subtitle: 'البث الإذاعي السعودي المباشر',
+        onTap: () => Navigator.push(context, MaterialPageRoute(
+          builder: (_) => const _QuranRadioPlayerPage(
+            title: 'إذاعة القرآن الكريم من السعودية',
+            streamUrl: 'https://m.live.net.sa:1935/live/quransa/playlist.m3u8',
+          ),
+        )),
+      ),
+      _MediaCard(
+        icon: Icons.radio,
         title: 'إذاعة القرآن الكريم من القاهرة FM',
         subtitle: 'بث إذاعي مباشر على مدار الساعة',
         onTap: () => Navigator.push(context, MaterialPageRoute(
-          builder: (_) => const _QuranRadioPlayerPage(),
+          builder: (_) => const _QuranRadioPlayerPage(
+            title: 'إذاعة القرآن الكريم من القاهرة FM',
+            streamUrl: 'https://stream.radiojar.com/8s5u5tpdtwzuv',
+          ),
         )),
       ),
       _MediaCard(
@@ -55,15 +69,15 @@ class LiveChannelsPage extends StatelessWidget {
 
 
 class _QuranRadioPlayerPage extends StatefulWidget {
-  const _QuranRadioPlayerPage();
+  final String title;
+  final String streamUrl;
+  const _QuranRadioPlayerPage({required this.title, required this.streamUrl});
 
   @override
   State<_QuranRadioPlayerPage> createState() => _QuranRadioPlayerPageState();
 }
 
 class _QuranRadioPlayerPageState extends State<_QuranRadioPlayerPage> {
-  static const _streamUrl =
-      'https://service.webvideocore.net/CL1olYogIrDWvwqiIKK7eCxOS4PStqG9DuEjAr2ZjZQtvS3d4y9r0cvRhvS17SGN/a_7a4vuubc6mo8.m3u8';
   final AudioPlayer _player = AudioPlayer();
   bool _loading = true;
   String? _error;
@@ -77,7 +91,7 @@ class _QuranRadioPlayerPageState extends State<_QuranRadioPlayerPage> {
   Future<void> _start() async {
     if (mounted) setState(() { _loading = true; _error = null; });
     try {
-      await _player.setUrl(_streamUrl);
+      await _player.setUrl(widget.streamUrl);
       await _player.play();
       if (mounted) setState(() => _loading = false);
     } catch (_) {
@@ -97,7 +111,7 @@ class _QuranRadioPlayerPageState extends State<_QuranRadioPlayerPage> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: const Text('إذاعة القرآن الكريم FM'),
+      title: Text(widget.title),
       backgroundColor: const Color(0xFF493326),
       foregroundColor: Colors.white,
     ),
