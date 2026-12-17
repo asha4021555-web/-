@@ -34,6 +34,43 @@ jobs:
         run: flutter create --platforms=android --org com.nooralislam .
 
 
+      - name: Configure background radio playback notification
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('android/app/src/main/AndroidManifest.xml')
+          xml = p.read_text()
+          permissions = '''
+              <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+              <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+              <uses-permission android:name="android.permission.WAKE_LOCK" />
+          '''
+          for permission in permissions.strip().splitlines():
+              if permission.strip() not in xml:
+                  xml = xml.replace('<application', permission + '\\n    <application', 1)
+          service = '''
+              <service
+                  android:name="com.ryanheise.audioservice.AudioService"
+                  android:foregroundServiceType="mediaPlayback"
+                  android:exported="true">
+                  <intent-filter>
+                      <action android:name="android.media.browse.MediaBrowserService" />
+                  </intent-filter>
+              </service>
+              <receiver
+                  android:name="com.ryanheise.audioservice.MediaButtonReceiver"
+                  android:exported="true">
+                  <intent-filter>
+                      <action android:name="android.intent.action.MEDIA_BUTTON" />
+                  </intent-filter>
+              </receiver>
+          '''
+          if 'com.ryanheise.audioservice.AudioService' not in xml:
+              xml = xml.replace('</application>', service + '\\n</application>', 1)
+          p.write_text(xml)
+          print('Configured media playback foreground service and lock-screen controls.')
+          PY
+
       - name: Configure Maven Central mirror to avoid rate limits
         run: |
           python3 - <<'PY'
@@ -1252,11 +1289,15 @@ jobs:
 
       - name: Build installable APK for 32-bit and 64-bit ARM (permanent release signing)
         run: |
-          # Increment the user-visible patch version on every workflow run.
-          PATCH_VERSION=$((GITHUB_RUN_NUMBER - 360))
-          if [ "$PATCH_VERSION" -lt 8 ]; then PATCH_VERSION=8; fi
-          echo "Building app version 1.0.$PATCH_VERSION (internal build $GITHUB_RUN_NUMBER)"
-          flutter build apk --release --build-name="1.0.$PATCH_VERSION" --build-number="$GITHUB_RUN_NUMBER" --target-platform android-arm,android-arm64
+          # Version sequence: 1.0.8, 1.0.9, 1.1.0, 1.2.0, ...
+          if [ "$GITHUB_RUN_NUMBER" -le 369 ]; then
+            VERSION="1.0.8"
+            if [ "$GITHUB_RUN_NUMBER" -eq 369 ]; then VERSION="1.0.9"; fi
+          else
+            VERSION="1.$((GITHUB_RUN_NUMBER - 369)).0"
+          fi
+          echo "Building app version $VERSION (internal build $GITHUB_RUN_NUMBER)"
+          flutter build apk --release --build-name="$VERSION" --build-number="$GITHUB_RUN_NUMBER" --target-platform android-arm,android-arm64
 
       - name: Upload Android release files
         uses: actions/upload-artifact@v4
