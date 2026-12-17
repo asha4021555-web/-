@@ -1165,26 +1165,29 @@ jobs:
           (source / 'LiveStreamRecorderService.kt').write_text(recorder)
           activity = source / 'MainActivity.kt'
           code = activity.read_text()
-          marker = '                              else -> result.notImplemented()'
-          handlers = '''                              "startLiveRecording" -> {
-                                  try {
-                                      val id = call.argument<String>("id") ?: throw IllegalArgumentException("Missing recording ID")
-                                      val title = call.argument<String>("title") ?: id
-                                      val url = call.argument<String>("url") ?: throw IllegalArgumentException("Missing stream URL")
-                                      val isVideo = call.argument<Boolean>("isVideo") ?: false
-                                      LiveStreamRecorderService.start(this, id, title, url, isVideo)
-                                      result.success(true)
-                                  } catch (error: Exception) { result.error("RECORD_START", error.message, null) }
-                              }
-                              "stopLiveRecording" -> {
-                                  val id = call.argument<String>("id") ?: ""
-                                  LiveStreamRecorderService.stop(this, id)
-                                  result.success(true)
-                              }
-          '''
+          match = re.search(r'(?m)^(\\s*)else -> result\\.notImplemented\\(\\)', code)
+          handlers = [
+              '"startLiveRecording" -> {',
+              '    try {',
+              '        val id = call.argument<String>("id") ?: throw IllegalArgumentException("Missing recording ID")',
+              '        val title = call.argument<String>("title") ?: id',
+              '        val url = call.argument<String>("url") ?: throw IllegalArgumentException("Missing stream URL")',
+              '        val isVideo = call.argument<Boolean>("isVideo") ?: false',
+              '        LiveStreamRecorderService.start(this, id, title, url, isVideo)',
+              '        result.success(true)',
+              '    } catch (error: Exception) { result.error("RECORD_START", error.message, null) }',
+              '}',
+              '"stopLiveRecording" -> {',
+              '    val id = call.argument<String>("id") ?: ""',
+              '    LiveStreamRecorderService.stop(this, id)',
+              '    result.success(true)',
+              '}',
+          ]
           if 'startLiveRecording' not in code:
-              if marker not in code: raise SystemExit('MethodChannel insertion point not found')
-              code = code.replace(marker, handlers + marker, 1)
+              if not match: raise SystemExit('MethodChannel insertion point not found (else branch)')
+              indent = match.group(1)
+              insertion = '\\n'.join(indent + line for line in handlers) + '\\n'
+              code = code[:match.start()] + insertion + code[match.start():]
               activity.write_text(code)
           print('Background recorder installed.')
           PY
