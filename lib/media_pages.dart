@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:audio_service/audio_service.dart';
+import 'package:just_audio_background/just_audio_background.dart';
 
 const _liveQuranUrl = 'https://win.holol.com/live/quran/playlist.m3u8';
 const _liveSunnahUrl = 'https://win.holol.com/live/sunnah/playlist.m3u8';
@@ -80,6 +81,15 @@ class _QuranRadioPlayerPage extends StatefulWidget {
 
 class _QuranRadioPlayerPageState extends State<_QuranRadioPlayerPage> {
   static final AudioPlayer _player = AudioPlayer();
+  static Future<void>? _backgroundInitialization;
+
+  static Future<void> _ensureBackgroundInitialized() {
+    return _backgroundInitialization ??= JustAudioBackground.init(
+      androidNotificationChannelId: 'com.nooralislam.radio',
+      androidNotificationChannelName: 'إذاعة نور الإسلام',
+      androidNotificationOngoing: true,
+    );
+  }
   bool _loading = true;
   String? _error;
 
@@ -92,6 +102,7 @@ class _QuranRadioPlayerPageState extends State<_QuranRadioPlayerPage> {
   Future<void> _start() async {
     if (mounted) setState(() { _loading = true; _error = null; });
     try {
+      await _ensureBackgroundInitialized();
       await _player.setAudioSource(AudioSource.uri(
         Uri.parse(widget.streamUrl),
         tag: MediaItem(id: widget.streamUrl, title: widget.title, artist: 'موسوعة نور الإسلام'),
