@@ -7,7 +7,6 @@ import 'package:home_widget/home_widget.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
-import 'package:just_audio_background/just_audio_background.dart';
 import 'package:hijri_date/hijri.dart';
 import 'prayer_page.dart';
 import 'quran_data.dart';
@@ -26,20 +25,7 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   // Never block the first frame on an optional background-audio plugin.
   runApp(const NoorApp());
-  unawaited(_initializeRadioBackground());
   unawaited(_loadStartupSettings());
-}
-
-Future<void> _initializeRadioBackground() async {
-  try {
-    await JustAudioBackground.init(
-      androidNotificationChannelId: 'com.nooralislam.radio',
-      androidNotificationChannelName: 'إذاعة نور الإسلام',
-      androidNotificationOngoing: true,
-    ).timeout(const Duration(seconds: 8));
-  } catch (error) {
-    debugPrint('تعذر تهيئة تشغيل الراديو بالخلفية: $error');
-  }
 }
 
 Future<void> _loadStartupSettings() async {
