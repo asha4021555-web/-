@@ -1311,7 +1311,7 @@ jobs:
       - name: Build installable APK for 32-bit and 64-bit ARM (permanent release signing)
         run: |
           # Start at 2.0.1 on build 385, then increment the patch version with each build.
-          VERSION="2.0.$((GITHUB_RUN_NUMBER - 384))"
+          VERSION="2.0.$((GITHUB_RUN_NUMBER - 386))"
           echo "Building app version $VERSION (internal build $GITHUB_RUN_NUMBER)"
           flutter build apk --release --build-name="$VERSION" --build-number="$GITHUB_RUN_NUMBER" --target-platform android-arm,android-arm64
 
