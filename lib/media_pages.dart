@@ -80,15 +80,18 @@ class _QuranRadioPlayerPage extends StatefulWidget {
 }
 
 class _QuranRadioPlayerPageState extends State<_QuranRadioPlayerPage> {
-  static final AudioPlayer _player = AudioPlayer();
+  static AudioPlayer? _sharedPlayer;
   static Future<void>? _backgroundInitialization;
 
-  static Future<void> _ensureBackgroundInitialized() {
-    return _backgroundInitialization ??= JustAudioBackground.init(
+  static Future<AudioPlayer> _getPlayer() async {
+    _backgroundInitialization ??= JustAudioBackground.init(
       androidNotificationChannelId: 'com.nooralislam.radio',
       androidNotificationChannelName: 'إذاعة نور الإسلام',
       androidNotificationOngoing: true,
     );
+    await _backgroundInitialization;
+    // Create AudioPlayer only after AudioService has installed its handler.
+    return _sharedPlayer ??= AudioPlayer();
   }
   bool _loading = true;
   String? _error;
@@ -102,12 +105,12 @@ class _QuranRadioPlayerPageState extends State<_QuranRadioPlayerPage> {
   Future<void> _start() async {
     if (mounted) setState(() { _loading = true; _error = null; });
     try {
-      await _ensureBackgroundInitialized();
-      await _player.setAudioSource(AudioSource.uri(
+      final player = await _getPlayer();
+      await player.setAudioSource(AudioSource.uri(
         Uri.parse(widget.streamUrl),
         tag: MediaItem(id: widget.streamUrl, title: widget.title, artist: 'موسوعة نور الإسلام'),
       ));
-      await _player.play();
+      await player.play();
       if (mounted) setState(() => _loading = false);
     } catch (error) {
       debugPrint('Radio playback failed: $error');
@@ -165,11 +168,11 @@ class _QuranRadioPlayerPageState extends State<_QuranRadioPlayerPage> {
             ],
             if (!_loading && _error == null)
               StreamBuilder<PlayerState>(
-                stream: _player.playerStateStream,
+                stream: _sharedPlayer!.playerStateStream,
                 builder: (context, snapshot) {
                   final playing = snapshot.data?.playing ?? false;
                   return FilledButton.icon(
-                    onPressed: () => playing ? _player.pause() : _player.play(),
+                    onPressed: () => playing ? _sharedPlayer!.pause() : _sharedPlayer!.play(),
                     icon: Icon(playing ? Icons.pause : Icons.play_arrow),
                     label: Text(playing ? 'إيقاف مؤقت' : 'استئناف البث'),
                   );
