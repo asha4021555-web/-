@@ -1165,7 +1165,7 @@ jobs:
           (source / 'LiveStreamRecorderService.kt').write_text(recorder)
           activity = source / 'MainActivity.kt'
           code = activity.read_text()
-          match = re.search(r'(?m)^(\\s*)else -> result\\.notImplemented\\(\\)', code)
+          match = re.search(r'(?m)^(\s*)else -> result\.notImplemented\(\)', code)
           handlers = [
               '"startLiveRecording" -> {',
               '    try {',
@@ -1186,7 +1186,7 @@ jobs:
           if 'startLiveRecording' not in code:
               if not match: raise SystemExit('MethodChannel insertion point not found (else branch)')
               indent = match.group(1)
-              insertion = '\\n'.join(indent + line for line in handlers) + '\\n'
+              insertion = '\n'.join(indent + line for line in handlers) + '\n'
               code = code[:match.start()] + insertion + code[match.start():]
               activity.write_text(code)
           print('Background recorder installed.')
