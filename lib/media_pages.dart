@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
+import 'package:just_audio/just_audio.dart';
 
 const _liveQuranUrl = 'https://win.holol.com/live/quran/playlist.m3u8';
 const _liveSunnahUrl = 'https://win.holol.com/live/sunnah/playlist.m3u8';
@@ -14,9 +15,17 @@ class LiveChannelsPage extends StatelessWidget {
       const Padding(
         padding: EdgeInsets.all(8),
         child: Text(
-          'بث القناتين مباشرة داخل التطبيق، من غير فتح يوتيوب.',
+          'استمع إلى إذاعة القرآن الكريم وشاهد القنوات الإسلامية مباشرة.',
           style: TextStyle(fontSize: 15, height: 1.7),
         ),
+      ),
+      _MediaCard(
+        icon: Icons.radio,
+        title: 'إذاعة القرآن الكريم من القاهرة FM',
+        subtitle: 'بث إذاعي مباشر على مدار الساعة',
+        onTap: () => Navigator.push(context, MaterialPageRoute(
+          builder: (_) => const _QuranRadioPlayerPage(),
+        )),
       ),
       _MediaCard(
         icon: Icons.mosque,
@@ -41,6 +50,104 @@ class LiveChannelsPage extends StatelessWidget {
         )),
       ),
     ],
+  );
+}
+
+
+class _QuranRadioPlayerPage extends StatefulWidget {
+  const _QuranRadioPlayerPage();
+
+  @override
+  State<_QuranRadioPlayerPage> createState() => _QuranRadioPlayerPageState();
+}
+
+class _QuranRadioPlayerPageState extends State<_QuranRadioPlayerPage> {
+  static const _streamUrl =
+      'https://service.webvideocore.net/CL1olYogIrDWvwqiIKK7eCxOS4PStqG9DuEjAr2ZjZQtvS3d4y9r0cvRhvS17SGN/a_7a4vuubc6mo8.m3u8';
+  final AudioPlayer _player = AudioPlayer();
+  bool _loading = true;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _start();
+  }
+
+  Future<void> _start() async {
+    if (mounted) setState(() { _loading = true; _error = null; });
+    try {
+      await _player.setUrl(_streamUrl);
+      await _player.play();
+      if (mounted) setState(() => _loading = false);
+    } catch (_) {
+      if (mounted) setState(() {
+        _loading = false;
+        _error = 'تعذر تشغيل الإذاعة الآن. تحقق من الإنترنت وحاول مرة أخرى.';
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _player.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: const Text('إذاعة القرآن الكريم FM'),
+      backgroundColor: const Color(0xFF493326),
+      foregroundColor: Colors.white,
+    ),
+    body: Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const CircleAvatar(
+              radius: 58,
+              backgroundColor: Color(0xFFE8C77B),
+              child: Icon(Icons.radio, size: 62, color: Color(0xFF493326)),
+            ),
+            const SizedBox(height: 20),
+            const Text(
+              'إذاعة القرآن الكريم من القاهرة',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold,
+                color: Color(0xFF493326)),
+            ),
+            const SizedBox(height: 8),
+            const Text('بث مباشر عبر الإنترنت', style: TextStyle(fontSize: 14)),
+            const SizedBox(height: 24),
+            if (_loading) const CircularProgressIndicator(),
+            if (_error != null) ...[
+              Text(_error!, textAlign: TextAlign.center),
+              const SizedBox(height: 12),
+              FilledButton.icon(
+                onPressed: _start,
+                icon: const Icon(Icons.refresh),
+                label: const Text('إعادة المحاولة'),
+              ),
+            ],
+            if (!_loading && _error == null)
+              StreamBuilder<PlayerState>(
+                stream: _player.playerStateStream,
+                builder: (context, snapshot) {
+                  final playing = snapshot.data?.playing ?? false;
+                  return FilledButton.icon(
+                    onPressed: () => playing ? _player.pause() : _player.play(),
+                    icon: Icon(playing ? Icons.pause : Icons.play_arrow),
+                    label: Text(playing ? 'إيقاف مؤقت' : 'استئناف البث'),
+                  );
+                },
+              ),
+          ],
+        ),
+      ),
+    ),
   );
 }
 
