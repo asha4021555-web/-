@@ -33,6 +33,23 @@ jobs:
       - name: Generate Android platform files
         run: flutter create --platforms=android --org com.nooralislam .
 
+      - name: Allow RadioJar HTTP stream for Cairo radio
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          manifest = Path('android/app/src/main/AndroidManifest.xml')
+          xml = manifest.read_text()
+          if 'android:usesCleartextTraffic' not in xml:
+              xml, count = re.subn(r'<application\\b', '<application android:usesCleartextTraffic="true"', xml, count=1)
+              if count != 1:
+                  raise SystemExit('Could not enable HTTP streaming in Android manifest')
+          elif 'android:usesCleartextTraffic="false"' in xml:
+              xml = xml.replace('android:usesCleartextTraffic="false"', 'android:usesCleartextTraffic="true"', 1)
+          manifest.write_text(xml)
+          print('HTTP streaming enabled for the RadioJar Cairo source.')
+          PY
+
 
       - name: Configure Maven Central mirror to avoid rate limits
         run: |
