@@ -690,7 +690,7 @@ jobs:
               </receiver>
           '''
           if 'com.ryanheise.audioservice.AudioService' not in s:
-              s = s.replace('</application>', media_components + '\\n</application>', 1)
+              s = s.replace('</application>', media_components + '\n</application>', 1)
           p.write_text(s)
 
           import re
