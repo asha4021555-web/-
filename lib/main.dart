@@ -2280,7 +2280,7 @@ class _AboutVersionCardState extends State<AboutVersionCard> {
               return const Text('جاري تحميل معلومات الإصدار...');
             }
             final info = snapshot.data!;
-            return Text('الإصدار: ${info.version}  •  رقم البناء: ${info.buildNumber}');
+            return Text('الإصدار: ${info.version}');
           },
         ),
       ),
