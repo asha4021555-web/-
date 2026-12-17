@@ -24,15 +24,22 @@ final ValueNotifier<Uri?> initialWidgetLaunch = ValueNotifier(null);
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await JustAudioBackground.init(
-    androidNotificationChannelId: 'com.nooralislam.radio',
-    androidNotificationChannelName: 'إذاعة نور الإسلام',
-    androidNotificationOngoing: true,
-  );
-  // Start rendering immediately; plugin/preferences delays must not leave a
-  // blank launch screen or prevent reopening the app.
+  // Never block the first frame on an optional background-audio plugin.
   runApp(const NoorApp());
+  unawaited(_initializeRadioBackground());
   unawaited(_loadStartupSettings());
+}
+
+Future<void> _initializeRadioBackground() async {
+  try {
+    await JustAudioBackground.init(
+      androidNotificationChannelId: 'com.nooralislam.radio',
+      androidNotificationChannelName: 'إذاعة نور الإسلام',
+      androidNotificationOngoing: true,
+    ).timeout(const Duration(seconds: 8));
+  } catch (error) {
+    debugPrint('تعذر تهيئة تشغيل الراديو بالخلفية: $error');
+  }
 }
 
 Future<void> _loadStartupSettings() async {
