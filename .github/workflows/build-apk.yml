@@ -50,7 +50,7 @@ jobs:
           ]
           for permission in permissions:
               if permission not in xml:
-                  xml = xml.replace('<application', permission + '\\n    <application', 1)
+                  xml = xml.replace('<application', permission + '\n    <application', 1)
 
           start = xml.find('<activity')
           end = xml.find('</activity>', start)
@@ -86,7 +86,7 @@ jobs:
               </receiver>
           '''
           if 'com.ryanheise.audioservice.AudioService' not in xml:
-              xml = xml.replace('</application>', components + '\\n</application>', 1)
+              xml = xml.replace('</application>', components + '\n</application>', 1)
 
           manifest.write_text(xml)
           print('Background media service, notification controls, and lock-screen activity configured.')
@@ -1310,13 +1310,8 @@ jobs:
 
       - name: Build installable APK for 32-bit and 64-bit ARM (permanent release signing)
         run: |
-          # Version sequence: 1.0.8, 1.0.9, 1.1.0, 1.2.0, ...
-          if [ "$GITHUB_RUN_NUMBER" -le 369 ]; then
-            VERSION="1.0.8"
-            if [ "$GITHUB_RUN_NUMBER" -eq 369 ]; then VERSION="1.0.9"; fi
-          else
-            VERSION="1.$((GITHUB_RUN_NUMBER - 373)).0"
-          fi
+          # Start at 2.0.1 on build 385, then increment the patch version with each build.
+          VERSION="2.0.$((GITHUB_RUN_NUMBER - 384))"
           echo "Building app version $VERSION (internal build $GITHUB_RUN_NUMBER)"
           flutter build apk --release --build-name="$VERSION" --build-number="$GITHUB_RUN_NUMBER" --target-platform android-arm,android-arm64
 
