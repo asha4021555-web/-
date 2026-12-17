@@ -137,7 +137,7 @@ class LiveStreamRecorderService : Service() {
         } finally { c.disconnect() }
     }
 
-    private fun resolve(base: String, path: String): String = Uri.parse(base).resolve(path).toString()
+    private fun resolve(base: String, path: String): String = java.net.URI(base).resolve(path).toString()
 
     private fun chooseMediaPlaylist(url: String): String {
         val text = readText(url)
@@ -187,6 +187,15 @@ class LiveStreamRecorderService : Service() {
         }
     }
 
+    private fun downloadTo(url: String, output: java.io.OutputStream) {
+        val c = connection(url)
+        try {
+            c.connect()
+            if (c.responseCode !in 200..299) throw IllegalStateException("Segment HTTP " + c.responseCode)
+            c.inputStream.use { it.copyTo(output) }
+        } finally { c.disconnect() }
+    }
+
     private fun record(url: String, title: String, isVideo: Boolean, stop: AtomicBoolean) {
         var current = url
         var first = connection(current)
@@ -199,6 +208,7 @@ class LiveStreamRecorderService : Service() {
             n >= 7 && String(bytes, 0, n).startsWith("#EXTM3U")
         }
         if (isHls) {
+            first.disconnect()
             current = chooseMediaPlaylist(url)
             val initial = readText(current)
             if (initial.contains("#EXT-X-KEY") && !initial.contains("METHOD=NONE")) throw IllegalStateException("Encrypted HLS stream is not supported for direct recording")
@@ -216,7 +226,7 @@ class LiveStreamRecorderService : Service() {
                         if (mapLine != null) {
                             val mapUri = Regex("URI=\"([^\"]+)\"").find(mapLine)?.groupValues?.get(1)
                                 ?: throw IllegalStateException("Invalid HLS initialization segment")
-                            connection(resolve(current, mapUri)).inputStream.use { it.copyTo(out) }
+                            downloadTo(resolve(current, mapUri), out)
                         }
                         mapWritten = true
                     }
@@ -231,13 +241,8 @@ class LiveStreamRecorderService : Service() {
                         val segment = resolve(current, item)
                         val key = "${mediaSequence + index}:${segment}"
                         if (seen.add(key)) {
-                            val c = connection(segment)
-                            try {
-                                c.connect()
-                                if (c.responseCode !in 200..299) throw IllegalStateException("Segment HTTP ${c.responseCode}")
-                                c.inputStream.use { it.copyTo(out) }
-                                out.flush()
-                            } finally { c.disconnect() }
+                            downloadTo(segment, out)
+                            out.flush()
                         }
                         index++
                     }
