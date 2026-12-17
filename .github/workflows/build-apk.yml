@@ -34,43 +34,6 @@ jobs:
         run: flutter create --platforms=android --org com.nooralislam .
 
 
-      - name: Configure background radio playback notification
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          p = Path('android/app/src/main/AndroidManifest.xml')
-          xml = p.read_text()
-          permissions = '''
-              <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-              <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
-              <uses-permission android:name="android.permission.WAKE_LOCK" />
-          '''
-          for permission in permissions.strip().splitlines():
-              if permission.strip() not in xml:
-                  xml = xml.replace('<application', permission + '\\n    <application', 1)
-          service = '''
-              <service
-                  android:name="com.ryanheise.audioservice.AudioService"
-                  android:foregroundServiceType="mediaPlayback"
-                  android:exported="true">
-                  <intent-filter>
-                      <action android:name="android.media.browse.MediaBrowserService" />
-                  </intent-filter>
-              </service>
-              <receiver
-                  android:name="com.ryanheise.audioservice.MediaButtonReceiver"
-                  android:exported="true">
-                  <intent-filter>
-                      <action android:name="android.intent.action.MEDIA_BUTTON" />
-                  </intent-filter>
-              </receiver>
-          '''
-          if 'com.ryanheise.audioservice.AudioService' not in xml:
-              xml = xml.replace('</application>', service + '\\n</application>', 1)
-          p.write_text(xml)
-          print('Configured media playback foreground service and lock-screen controls.')
-          PY
-
       - name: Configure Maven Central mirror to avoid rate limits
         run: |
           python3 - <<'PY'
