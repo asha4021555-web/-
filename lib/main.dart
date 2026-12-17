@@ -7,6 +7,7 @@ import 'package:home_widget/home_widget.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
+import 'package:just_audio_background/just_audio_background.dart';
 import 'package:hijri_date/hijri.dart';
 import 'prayer_page.dart';
 import 'quran_data.dart';
@@ -23,6 +24,11 @@ final ValueNotifier<Uri?> initialWidgetLaunch = ValueNotifier(null);
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await JustAudioBackground.init(
+    androidNotificationChannelId: 'com.nooralislam.radio',
+    androidNotificationChannelName: 'إذاعة نور الإسلام',
+    androidNotificationOngoing: true,
+  );
   // Start rendering immediately; plugin/preferences delays must not leave a
   // blank launch screen or prevent reopening the app.
   runApp(const NoorApp());
