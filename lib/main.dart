@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
-import 'package:just_audio_background/just_audio_background.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:home_widget/home_widget.dart';
@@ -24,13 +23,7 @@ final ValueNotifier<Uri?> initialWidgetLaunch = ValueNotifier(null);
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  // Initialise the media session before any AudioPlayer is created.
-  await JustAudioBackground.init(
-    androidNotificationChannelId: 'com.nooralislam.radio',
-    androidNotificationChannelName: 'إذاعة نور الإسلام',
-    androidNotificationOngoing: true,
-    androidStopForegroundOnPause: false,
-  );
+  // Show the app immediately; initialise background audio only when radio is opened.
   runApp(const NoorApp());
   unawaited(_loadStartupSettings());
 }
