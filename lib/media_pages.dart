@@ -173,6 +173,11 @@ class _QuranRadioPlayerPageState extends State<_QuranRadioPlayerPage> {
                 label: const Text('إعادة المحاولة'),
               ),
             ],
+            _RecordingControls(
+              title: widget.title,
+              url: widget.streamUrl,
+              isVideo: false,
+            ),
             if (!_loading && _error == null)
               StreamBuilder<PlayerState>(
                 stream: _sharedPlayer.playerStateStream,
@@ -399,6 +404,16 @@ class _LivePlayerPageState extends State<_LivePlayerPage> {
                     ),
                   ),
                   Positioned(
+                    left: 12,
+                    right: 12,
+                    bottom: 24,
+                    child: _RecordingControls(
+                      title: widget.title,
+                      url: widget.url,
+                      isVideo: true,
+                    ),
+                  ),
+                  Positioned(
                     top: 12,
                     right: 12,
                     child: SafeArea(
@@ -419,5 +434,79 @@ class _LivePlayerPageState extends State<_LivePlayerPage> {
               ),
             ),
     ),
+  );
+}
+
+
+class _RecordingControls extends StatefulWidget {
+  final String title;
+  final String url;
+  final bool isVideo;
+  const _RecordingControls({
+    required this.title,
+    required this.url,
+    required this.isVideo,
+  });
+
+  @override
+  State<_RecordingControls> createState() => _RecordingControlsState();
+}
+
+class _RecordingControlsState extends State<_RecordingControls> {
+  static const MethodChannel _channel = MethodChannel('noor_adhan_background');
+  bool _recording = false;
+  bool _busy = false;
+  String? _message;
+
+  Future<void> _toggle() async {
+    if (_busy) return;
+    setState(() { _busy = true; _message = null; });
+    try {
+      if (_recording) {
+        await _channel.invokeMethod('stopLiveRecording', {'id': widget.title});
+        if (mounted) setState(() { _recording = false; _message = 'تم إيقاف التسجيل وحفظ الملف في مجلد Download/Noor Al-Islam'; });
+      } else {
+        await _channel.invokeMethod('startLiveRecording', {
+          'id': widget.title,
+          'title': widget.title,
+          'url': widget.url,
+          'isVideo': widget.isVideo,
+        });
+        if (mounted) setState(() { _recording = true; _message = 'التسجيل يعمل في الخلفية'; });
+      }
+    } on PlatformException catch (error) {
+      if (mounted) setState(() => _message = error.message ?? 'تعذر بدء التسجيل');
+    } catch (_) {
+      if (mounted) setState(() => _message = 'تعذر تنفيذ أمر التسجيل');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      SizedBox(
+        width: double.infinity,
+        child: FilledButton.icon(
+          style: FilledButton.styleFrom(
+            backgroundColor: _recording ? Colors.red.shade800 : const Color(0xFF493326),
+            foregroundColor: Colors.white,
+          ),
+          onPressed: _busy ? null : _toggle,
+          icon: _busy
+              ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+              : Icon(_recording ? Icons.stop_circle : Icons.fiber_manual_record),
+          label: Text(_recording ? 'إيقاف التسجيل وحفظ الملف' : 'بدء تسجيل هذا البث'),
+        ),
+      ),
+      if (_message != null)
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Text(_message!, textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 12)),
+        ),
+    ],
   );
 }

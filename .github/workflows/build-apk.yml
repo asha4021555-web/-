@@ -1138,6 +1138,56 @@ jobs:
           print('Installed native Android exact-alarm receiver and foreground adhan audio service.')
           PY
 
+
+      - name: Add independent background live stream recording
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          p = Path('android/app/src/main/AndroidManifest.xml')
+          xml = p.read_text()
+          permission = 'android.permission.FOREGROUND_SERVICE_DATA_SYNC'
+          if permission not in xml:
+              xml = xml.replace('<application', '<uses-permission android:name="' + permission + '"/>\n    <application', 1)
+          service = '<service android:name=".LiveStreamRecorderService" android:enabled="true" android:exported="false" android:foregroundServiceType="dataSync" />'
+          if 'LiveStreamRecorderService' not in xml:
+              xml = xml.replace('</application>', service + '\n</application>', 1)
+          p.write_text(xml)
+          gradle_files = [Path('android/app/build.gradle.kts'), Path('android/app/build.gradle')]
+          gradle = next(x for x in gradle_files if x.exists()).read_text()
+          match = re.search(r'namespace\s*=\s*"([^"]+)"', gradle)
+          if not match: raise SystemExit('Android namespace not found')
+          package = match.group(1)
+          source = Path('android/app/src/main/kotlin') / Path(*package.split('.'))
+          source.mkdir(parents=True, exist_ok=True)
+          recorder = Path('tools/LiveStreamRecorderService.kt').read_text()
+          recorder = recorder.replace('package com.nooralislam', 'package ' + package, 1)
+          (source / 'LiveStreamRecorderService.kt').write_text(recorder)
+          activity = source / 'MainActivity.kt'
+          code = activity.read_text()
+          marker = '                              else -> result.notImplemented()'
+          handlers = '''                              "startLiveRecording" -> {
+                                  try {
+                                      val id = call.argument<String>("id") ?: throw IllegalArgumentException("Missing recording ID")
+                                      val title = call.argument<String>("title") ?: id
+                                      val url = call.argument<String>("url") ?: throw IllegalArgumentException("Missing stream URL")
+                                      val isVideo = call.argument<Boolean>("isVideo") ?: false
+                                      LiveStreamRecorderService.start(this, id, title, url, isVideo)
+                                      result.success(true)
+                                  } catch (error: Exception) { result.error("RECORD_START", error.message, null) }
+                              }
+                              "stopLiveRecording" -> {
+                                  val id = call.argument<String>("id") ?: ""
+                                  LiveStreamRecorderService.stop(this, id)
+                                  result.success(true)
+                              }
+          '''
+          if 'startLiveRecording' not in code:
+              if marker not in code: raise SystemExit('MethodChannel insertion point not found')
+              code = code.replace(marker, handlers + marker, 1)
+              activity.write_text(code)
+          print('Background recorder installed.')
+          PY
       - name: Bundle 1000 verified Sahih hadiths
         run: |
           mkdir -p assets
