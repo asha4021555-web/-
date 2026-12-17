@@ -50,7 +50,7 @@ jobs:
           ]
           for permission in permissions:
               if permission not in xml:
-                  xml = xml.replace('<application', permission + '\\n    <application', 1)
+                  xml = xml.replace('<application', permission + '\n    <application', 1)
 
           start = xml.find('<activity')
           end = xml.find('</activity>', start)
@@ -86,7 +86,7 @@ jobs:
               </receiver>
           '''
           if 'com.ryanheise.audioservice.AudioService' not in xml:
-              xml = xml.replace('</application>', components + '\\n</application>', 1)
+              xml = xml.replace('</application>', components + '\n</application>', 1)
 
           manifest.write_text(xml)
           print('Background media service, notification controls, and lock-screen activity configured.')
