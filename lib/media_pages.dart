@@ -26,7 +26,7 @@ class LiveChannelsPage extends StatelessWidget {
         onTap: () => Navigator.push(context, MaterialPageRoute(
           builder: (_) => const _QuranRadioPlayerPage(
             title: 'إذاعة القرآن الكريم من السعودية',
-            streamUrl: 'https://m.live.net.sa:1935/live/quransa/playlist.m3u8',
+            streamUrl: 'https://live.kwikmotion.com/sbrksaquranradiolive/srpksaquranradio/playlist.m3u8',
           ),
         )),
       ),
@@ -127,10 +127,10 @@ class _QuranRadioPlayerPageState extends State<_QuranRadioPlayerPage> {
               child: Icon(Icons.radio, size: 62, color: Color(0xFF493326)),
             ),
             const SizedBox(height: 20),
-            const Text(
-              'إذاعة القرآن الكريم من القاهرة',
+            Text(
+              widget.title,
               textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold,
+              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold,
                 color: Color(0xFF493326)),
             ),
             const SizedBox(height: 8),
