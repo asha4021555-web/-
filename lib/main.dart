@@ -2022,8 +2022,8 @@ class _HadithLibraryPageState extends State<HadithLibraryPage> {
 
 class _SearchHit {
   final String category, title, body;
-  final int? section, surah;
-  const _SearchHit(this.category, this.title, this.body, {this.section, this.surah});
+  final int? section, surah, ayah;
+  const _SearchHit(this.category, this.title, this.body, {this.section, this.surah, this.ayah});
 }
 String _foldArabic(String value) => value.toLowerCase()
   .replaceAll(RegExp(r'[\u064B-\u065F\u0670\u0640]'), '')
@@ -2045,9 +2045,9 @@ class _GlobalSearchPageState extends State<GlobalSearchPage> {
   @override void initState() { super.initState(); _buildIndex(); }
   @override void dispose() { _controller.dispose(); super.dispose(); }
 
-  void _add(String category, String title, String body, {int? section, int? surah}) {
+  void _add(String category, String title, String body, {int? section, int? surah, int? ayah}) {
     if (body.trim().isEmpty) return;
-    _index.add(_SearchHit(category, title, body, section: section, surah: surah));
+    _index.add(_SearchHit(category, title, body, section: section, surah: surah, ayah: ayah));
   }
 
   Future<void> _buildIndex() async {
@@ -2059,7 +2059,7 @@ class _GlobalSearchPageState extends State<GlobalSearchPage> {
       for (var s = 0; s < quranAyahCounts.length; s++) {
         for (var a = 1; a <= quranAyahCounts[s]; a++) {
           _add('القرآن الكريم', 'سورة ${quranSurahNames[s]} - الآية $a',
-            ayahs[position++], surah: s + 1);
+            ayahs[position++], surah: s + 1, ayah: a);
         }
       }
 
@@ -2116,8 +2116,13 @@ class _GlobalSearchPageState extends State<GlobalSearchPage> {
     String title = hit.category;
     if (hit.surah != null) {
       final n = hit.surah!;
-      page = SurahReader(number: n, name: quranSurahNames[n - 1]);
-      title = 'سورة ${quranSurahNames[n - 1]}';
+      page = ContinuousQuranReader(
+        number: n,
+        name: quranSurahNames[n - 1],
+        initialAyah: hit.ayah ?? 1,
+        restoreLastPosition: false,
+      );
+      title = 'سورة ${quranSurahNames[n - 1]} - الآية ${hit.ayah ?? 1}';
     } else if (hit.section == 4) {
       page = const HadithLibraryPage();
     } else {
