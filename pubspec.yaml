@@ -1,7 +1,7 @@
 name: noor_alislam
 description: موسوعة نور الإسلام
 publish_to: "none"
-version: 2.1.1+9
+version: 2.0.1+385
 
 environment:
   sdk: ">=3.3.0 <4.0.0"
