@@ -1160,8 +1160,8 @@ jobs:
       - name: Bundle Amiri Quran font and its license
         run: |
           mkdir -p assets/fonts
-          curl --fail --location --retry 3 https://mirrors.mit.edu/CTAN/fonts/amiri/AmiriQuran.ttf --output assets/fonts/AmiriQuran.ttf
-          curl --fail --location --retry 3 https://mirrors.mit.edu/CTAN/fonts/amiri/OFL.txt --output assets/fonts/OFL.txt
+          curl --fail --location --retry 3 https://mirrors.ibiblio.org/CTAN/fonts/amiri/AmiriQuran.ttf --output assets/fonts/AmiriQuran.ttf
+          curl --fail --location --retry 3 https://mirrors.ibiblio.org/CTAN/fonts/amiri/OFL.txt --output assets/fonts/OFL.txt
           test "$(stat -c%s assets/fonts/AmiriQuran.ttf)" -gt 50000
           test "$(stat -c%s assets/fonts/OFL.txt)" -gt 1000
           file assets/fonts/AmiriQuran.ttf
