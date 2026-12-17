@@ -34,6 +34,64 @@ jobs:
         run: flutter create --platforms=android --org com.nooralislam .
 
 
+      - name: Configure background radio playback and media controls
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          manifest = Path('android/app/src/main/AndroidManifest.xml')
+          xml = manifest.read_text()
+
+          permissions = [
+              '<uses-permission android:name="android.permission.WAKE_LOCK" />',
+              '<uses-permission android:name="android.permission.FOREGROUND_SERVICE" />',
+              '<uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />',
+          ]
+          for permission in permissions:
+              if permission not in xml:
+                  xml = xml.replace('<application', permission + '\\n    <application', 1)
+
+          start = xml.find('<activity')
+          end = xml.find('</activity>', start)
+          if start < 0 or end < 0:
+              raise SystemExit('Main activity was not found')
+          activity = xml[start:end]
+          if 'com.ryanheise.audioservice.AudioServiceActivity' not in activity:
+              updated, count = re.subn(
+                  r'android:name="[^"]*MainActivity"',
+                  'android:name="com.ryanheise.audioservice.AudioServiceActivity"',
+                  activity,
+                  count=1,
+              )
+              if count != 1:
+                  raise SystemExit('Could not configure AudioServiceActivity')
+              xml = xml[:start] + updated + xml[end:]
+
+          components = '''
+              <service
+                  android:name="com.ryanheise.audioservice.AudioService"
+                  android:foregroundServiceType="mediaPlayback"
+                  android:exported="true">
+                  <intent-filter>
+                      <action android:name="android.media.browse.MediaBrowserService" />
+                  </intent-filter>
+              </service>
+              <receiver
+                  android:name="com.ryanheise.audioservice.MediaButtonReceiver"
+                  android:exported="true">
+                  <intent-filter>
+                      <action android:name="android.intent.action.MEDIA_BUTTON" />
+                  </intent-filter>
+              </receiver>
+          '''
+          if 'com.ryanheise.audioservice.AudioService' not in xml:
+              xml = xml.replace('</application>', components + '\\n</application>', 1)
+
+          manifest.write_text(xml)
+          print('Background media service, notification controls, and lock-screen activity configured.')
+          PY
+
       - name: Configure Maven Central mirror to avoid rate limits
         run: |
           python3 - <<'PY'
