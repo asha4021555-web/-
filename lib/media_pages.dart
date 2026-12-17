@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 import 'package:just_audio/just_audio.dart';
@@ -37,7 +39,11 @@ class LiveChannelsPage extends StatelessWidget {
         onTap: () => Navigator.push(context, MaterialPageRoute(
           builder: (_) => const _QuranRadioPlayerPage(
             title: 'إذاعة القرآن الكريم من القاهرة FM',
-            streamUrl: 'https://stream.radiojar.com/8s5u5tpdtwzuv',
+            streamUrl: 'http://n05.radiojar.com/8s5u5tpdtwzuv?rj-ttl=5',
+            fallbackUrls: [
+              'http://n12.radiojar.com/8s5u5tpdtwzuv?rj-ttl=5',
+              'http://n0c.radiojar.com/8s5u5tpdtwzuv?rj-ttl=5',
+            ],
           ),
         )),
       ),
@@ -71,7 +77,8 @@ class LiveChannelsPage extends StatelessWidget {
 class _QuranRadioPlayerPage extends StatefulWidget {
   final String title;
   final String streamUrl;
-  const _QuranRadioPlayerPage({required this.title, required this.streamUrl});
+  final List<String> fallbackUrls;
+  const _QuranRadioPlayerPage({required this.title, required this.streamUrl, this.fallbackUrls = const []});
 
   @override
   State<_QuranRadioPlayerPage> createState() => _QuranRadioPlayerPageState();
@@ -90,17 +97,23 @@ class _QuranRadioPlayerPageState extends State<_QuranRadioPlayerPage> {
 
   Future<void> _start() async {
     if (mounted) setState(() { _loading = true; _error = null; });
-    try {
-      await _sharedPlayer.setAudioSource(AudioSource.uri(Uri.parse(widget.streamUrl)));
-      await _sharedPlayer.play();
-      if (mounted) setState(() => _loading = false);
-    } catch (error) {
-      debugPrint('Radio playback failed: $error');
-      if (mounted) setState(() {
-        _loading = false;
-        _error = 'تعذر تشغيل الإذاعة: $error';
-      });
+    Object? lastError;
+    for (final url in [widget.streamUrl, ...widget.fallbackUrls]) {
+      try {
+        await _sharedPlayer.stop();
+        await _sharedPlayer.setAudioSource(AudioSource.uri(Uri.parse(url)));
+        unawaited(_sharedPlayer.play());
+        if (mounted) setState(() => _loading = false);
+        return;
+      } catch (error) {
+        lastError = error;
+        debugPrint('Radio playback failed for $url: $error');
+      }
     }
+    if (mounted) setState(() {
+      _loading = false;
+      _error = 'تعذر تشغيل الإذاعة: $lastError';
+    });
   }
 
   @override
