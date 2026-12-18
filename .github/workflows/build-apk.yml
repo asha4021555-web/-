@@ -895,6 +895,44 @@ jobs:
           import android.os.Build
 
           class PrayerModeReceiver : BroadcastReceiver() {{
+              private fun restoreOriginal(context: Context, audio: AudioManager, notificationManager: NotificationManager, prefs: android.content.SharedPreferences): Boolean {{
+                  val originalRinger = prefs.getInt("original_ringer", AudioManager.RINGER_MODE_NORMAL)
+                  val originalFilter = prefs.getInt("original_filter", NotificationManager.INTERRUPTION_FILTER_ALL)
+                  try {{
+                      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && notificationManager.isNotificationPolicyAccessGranted) {{
+                          notificationManager.setInterruptionFilter(originalFilter)
+                      }}
+                      audio.ringerMode = originalRinger
+                  }} catch (_: SecurityException) {{
+                      return false
+                  }} catch (_: IllegalArgumentException) {{
+                      return false
+                  }}
+                  val ringerRestored = audio.ringerMode == originalRinger
+                  val filterRestored = Build.VERSION.SDK_INT < Build.VERSION_CODES.M ||
+                      !notificationManager.isNotificationPolicyAccessGranted ||
+                      notificationManager.currentInterruptionFilter == originalFilter
+                  return ringerRestored && filterRestored
+              }}
+
+              private fun scheduleRestoreRetry(context: Context, restoreAt: Long) {{
+                  val manager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+                  val retryIntent = Intent(context, PrayerModeReceiver::class.java)
+                      .setAction(context.packageName + ".SILENCE_RESTORE")
+                      .putExtra("restore_at", restoreAt)
+                  val pending = PendingIntent.getBroadcast(
+                      context, 4999, retryIntent,
+                      PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                  )
+                  val retryAt = System.currentTimeMillis() + 60_000L
+                  try {{
+                      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, retryAt, pending)
+                      else manager.set(AlarmManager.RTC_WAKEUP, retryAt, pending)
+                  }} catch (_: SecurityException) {{
+                      try {{ manager.set(AlarmManager.RTC_WAKEUP, retryAt, pending) }} catch (_: Exception) {{ }}
+                  }}
+              }}
+
               override fun onReceive(context: Context, intent: Intent) {{
                   val action = intent.action ?: return
                   val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
@@ -943,11 +981,10 @@ jobs:
                           if (restoreAt > now) {{
                               if (canChangeRinger) audio.ringerMode = AudioManager.RINGER_MODE_VIBRATE
                           }} else {{
-                              // Always attempt to release vibrate on boot, even if DND access changed.
-                              try {{ audio.ringerMode = AudioManager.RINGER_MODE_NORMAL }} catch (_: SecurityException) {{ }}
-                              if (audio.ringerMode == AudioManager.RINGER_MODE_NORMAL) {{
-                                  if (canChangeRinger) try {{ notificationManager.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALL) }} catch (_: SecurityException) {{ }}
-                                  prefs.edit().putBoolean("active", false).remove("restore_at").remove("original_ringer").apply()
+                              if (restoreOriginal(context, audio, notificationManager, prefs)) {{
+                                  prefs.edit().putBoolean("active", false).remove("restore_at").remove("original_ringer").remove("original_filter").apply()
+                              }} else {{
+                                  scheduleRestoreRetry(context, restoreAt)
                               }}
                           }}
                       }}
@@ -961,7 +998,10 @@ jobs:
                       if (requestedRestore <= System.currentTimeMillis()) return
                       if (!canChangeRinger) return
                       if (!prefs.getBoolean("active", false)) {{
-                          prefs.edit().putInt("original_ringer", audio.ringerMode).apply()
+                          prefs.edit()
+                              .putInt("original_ringer", audio.ringerMode)
+                              .putInt("original_filter", if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) notificationManager.currentInterruptionFilter else NotificationManager.INTERRUPTION_FILTER_ALL)
+                              .apply()
                       }}
                       val latestRestore = maxOf(prefs.getLong("restore_at", 0L), requestedRestore)
                       prefs.edit().putBoolean("active", true).putLong("restore_at", latestRestore).apply()
@@ -976,19 +1016,21 @@ jobs:
                       if (!prefs.getBoolean("active", false)) return
                       if (requestedRestore > now) return
                       if (latestRestore > now && latestRestore > requestedRestore) return
-                      // Always return to normal ring mode at the end of the valid window.
-                      // Attempt restoration even if notification-policy access changed after silencing.
-                      try {{ audio.ringerMode = AudioManager.RINGER_MODE_NORMAL }} catch (_: SecurityException) {{ }}
-                      if (audio.ringerMode == AudioManager.RINGER_MODE_NORMAL) {{
-                          if (canChangeRinger) try {{ notificationManager.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALL) }} catch (_: SecurityException) {{ }}
-                          prefs.edit().putBoolean("active", false).remove("restore_at").remove("original_ringer").apply()
+                      if (restoreOriginal(context, audio, notificationManager, prefs)) {{
+                          prefs.edit().putBoolean("active", false).remove("restore_at").remove("original_ringer").remove("original_filter").apply()
+                      }} else {{
+                          // Keep the active marker and retry; never pretend restoration succeeded.
+                          scheduleRestoreRetry(context, latestRestore)
                       }}
                   }} else if (action == cancelAction) {{
-                      if (canChangeRinger && prefs.getBoolean("active", false)) {{
-                          audio.ringerMode = AudioManager.RINGER_MODE_NORMAL
-                          try {{ notificationManager.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALL) }} catch (_: SecurityException) {{ }}
+                      if (prefs.getBoolean("active", false)) {{
+                          val restoreAt = prefs.getLong("restore_at", System.currentTimeMillis())
+                          if (restoreOriginal(context, audio, notificationManager, prefs)) {{
+                              prefs.edit().putBoolean("active", false).remove("restore_at").remove("original_ringer").remove("original_filter").apply()
+                          }} else {{
+                              scheduleRestoreRetry(context, restoreAt)
+                          }}
                       }}
-                      prefs.edit().putBoolean("active", false).remove("restore_at").remove("original_ringer").apply()
                   }}
               }}
           }}
