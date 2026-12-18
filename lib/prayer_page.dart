@@ -161,6 +161,52 @@ Future<void> _initAlerts() async {
       enableVibration: true,
     ),
   );
+  await android?.createNotificationChannel(
+    const AndroidNotificationChannel(
+      'noor_friday',
+      'تذكير يوم الجمعة',
+      description: 'تذكير أسبوعي بمستحبات يوم الجمعة',
+      importance: Importance.high,
+      playSound: true,
+      enableVibration: true,
+    ),
+  );
+}
+
+Future<void> scheduleFridayReminder() async {
+  try {
+    await _initAlerts();
+    final now = tz.TZDateTime.now(tz.local);
+    var daysUntilFriday = (DateTime.friday - now.weekday) % 7;
+    var first = tz.TZDateTime(tz.local, now.year, now.month, now.day + daysUntilFriday, 9);
+    if (!first.isAfter(now)) {
+      first = tz.TZDateTime(tz.local, now.year, now.month, now.day + daysUntilFriday + 7, 9);
+    }
+    await _notifier.zonedSchedule(
+      9001,
+      'مستحبات يوم الجمعة',
+      'لا تنسَ قراءة سورة الكهف، والإكثار من الصلاة على النبي ﷺ، والدعاء وتحري ساعة الإجابة، والاغتسال والتطيب والتبكير لصلاة الجمعة.',
+      first,
+      const NotificationDetails(
+        android: AndroidNotificationDetails(
+          'noor_friday',
+          'تذكير يوم الجمعة',
+          channelDescription: 'تذكير أسبوعي بمستحبات يوم الجمعة',
+          importance: Importance.high,
+          priority: Priority.high,
+          playSound: true,
+          enableVibration: true,
+          styleInformation: BigTextStyleInformation(
+            'قراءة سورة الكهف • الإكثار من الصلاة على النبي ﷺ • الدعاء وتحري ساعة الإجابة • الاغتسال والتطيب والتبكير لصلاة الجمعة',
+          ),
+        ),
+      ),
+      androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+      matchDateTimeComponents: DateTimeComponents.dayOfWeekAndTime,
+    );
+  } catch (error) {
+    debugPrint('تعذر جدولة تذكير الجمعة: $error');
+  }
 }
 
 DateTime _getTime(Coordinates c, DateTime d, Prayer prayer, [String methodKey = 'egyptian']) {
@@ -199,7 +245,10 @@ Future<void> _syncPrayerTimesWidget(Coordinates coordinates, String methodKey) a
 
 Future<void> _scheduleAlerts(Coordinates c, Map<String,int> iqamaDelays, String methodKey, String? selectedAudioPath, String? selectedIqamaAudioPath, double adhanVolume, double iqamaVolume, bool autoVibrate, int vibrateBefore, int vibrateAfter) async {
   await _initAlerts();
-  await _notifier.cancelAll();
+  // Cancel only this app's prayer reminder IDs; keep the weekly Friday reminder (9001).
+  for (var id = 1; id <= 105; id++) {
+    await _notifier.cancel(id);
+  }
   const details = NotificationDetails(android: AndroidNotificationDetails(
     'noor_prayers', 'تنبيهات الصلاة',
     channelDescription: 'تنبيه قبل الصلاة وعند دخول الوقت وموعد الإقامة',
