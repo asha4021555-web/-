@@ -1303,23 +1303,64 @@ class _ContinuousQuranReaderState extends State<ContinuousQuranReader> {
               Material(
                 elevation: 10,
                 color: darkMode ? const Color(0xFF202020) : Colors.white,
-                child: SafeArea(top: false, child: SizedBox(
-                  height: 50,
-                  child: Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
-                    IconButton(tooltip: 'إغلاق القراءة', visualDensity: VisualDensity.compact, onPressed: () => Navigator.of(context).pop(), icon: Icon(Icons.close, color: controlColor, size: 21)),
-                    ReadingMarksControls(
-                      compact: true,
-                      section: 'quran_text_${widget.number}',
-                      label: 'سورة ${widget.name} - موضع القراءة الحالي',
-                      getPosition: () => _scrollController.hasClients ? _scrollController.offset : 0,
-                      onJump: (value) { _stopScrolling(); if (_scrollController.hasClients) _scrollController.jumpTo(value.clamp(_scrollController.position.minScrollExtent, _scrollController.position.maxScrollExtent).toDouble()); },
+                child: SafeArea(
+                  top: false,
+                  child: SizedBox(
+                    height: 62,
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.center,
+                            children: [
+                              Text(
+                                'سورة ${widget.name}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(color: controlColor, fontSize: 13, fontWeight: FontWeight.bold),
+                              ),
+                              const SizedBox(height: 3),
+                              const PrayerCountdownCompact(),
+                            ],
+                          ),
+                        ),
+                        ReadingMarksControls(
+                          compact: true,
+                          section: 'quran_text_${widget.number}',
+                          label: 'سورة ${widget.name} - موضع القراءة الحالي',
+                          getPosition: () => _scrollController.hasClients ? _scrollController.offset : 0,
+                          onJump: (value) {
+                            _stopScrolling();
+                            if (_scrollController.hasClients) {
+                              _scrollController.jumpTo(value.clamp(
+                                _scrollController.position.minScrollExtent,
+                                _scrollController.position.maxScrollExtent,
+                              ).toDouble());
+                            }
+                          },
+                        ),
+                        IconButton(
+                          tooltip: 'حجم الخط',
+                          visualDensity: VisualDensity.compact,
+                          constraints: const BoxConstraints.tightFor(width: 38, height: 42),
+                          padding: EdgeInsets.zero,
+                          onPressed: _showFontSettings,
+                          icon: Icon(Icons.format_size, color: controlColor, size: 20),
+                        ),
+                        IconButton(
+                          tooltip: 'سرعة القراءة',
+                          visualDensity: VisualDensity.compact,
+                          constraints: const BoxConstraints.tightFor(width: 38, height: 42),
+                          padding: EdgeInsets.zero,
+                          onPressed: _showSpeedSettings,
+                          icon: Icon(Icons.speed, color: controlColor, size: 20),
+                        ),
+                        const SizedBox(width: 3),
+                      ],
                     ),
-                    IconButton(tooltip: 'حجم الخط', visualDensity: VisualDensity.compact, onPressed: _showFontSettings, icon: Icon(Icons.format_size, color: controlColor, size: 22)),
-                    IconButton(tooltip: 'سرعة القراءة', visualDensity: VisualDensity.compact, onPressed: _showSpeedSettings, icon: Icon(Icons.speed, color: controlColor, size: 22)),
-                    IconButton(tooltip: _scrolling ? 'إيقاف مؤقت' : (_autoRequested ? 'استئناف التمرير' : 'بدء التمرير'), visualDensity: VisualDensity.compact, onPressed: _toggleScrolling, icon: Icon(_scrolling ? Icons.pause_circle_filled : Icons.play_circle_fill, color: controlColor, size: 24)),
-                    IconButton(tooltip: 'بداية السورة', visualDensity: VisualDensity.compact, onPressed: () { _stopScrolling(); if (_scrollController.hasClients) _scrollController.animateTo(0, duration: const Duration(milliseconds: 350), curve: Curves.easeOut); }, icon: Icon(Icons.vertical_align_top, color: controlColor, size: 21)),
-                  ]),
-                )),
+                  ),
+                ),
               ),
             ]);
           },
