@@ -896,26 +896,38 @@ jobs:
 
           class PrayerModeReceiver : BroadcastReceiver() {{
               private fun restoreOriginal(context: Context, audio: AudioManager, notificationManager: NotificationManager, prefs: android.content.SharedPreferences): Boolean {{
-                  val originalRinger = prefs.getInt("original_ringer", AudioManager.RINGER_MODE_NORMAL)
+                  val originalRinger = prefs.getInt("original_ringer", audio.ringerMode)
                   val originalFilter = prefs.getInt("original_filter", NotificationManager.INTERRUPTION_FILTER_ALL)
+
+                  // Restore the ringtone mode independently. A revoked DND permission
+                  // must not prevent the phone from leaving vibrate/silent mode.
                   try {{
-                      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && notificationManager.isNotificationPolicyAccessGranted) {{
-                          notificationManager.setInterruptionFilter(originalFilter)
-                      }}
                       audio.ringerMode = originalRinger
                   }} catch (_: SecurityException) {{
-                      return false
+                      // Keep the saved state and retry later.
                   }} catch (_: IllegalArgumentException) {{
-                      return false
+                      // Keep the saved state and retry later.
                   }}
+
+                  // Restore DND only when access is available; verify the actual state
+                  // below before clearing the saved original settings.
+                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {{
+                      try {{
+                          if (notificationManager.isNotificationPolicyAccessGranted) {{
+                              notificationManager.setInterruptionFilter(originalFilter)
+                          }}
+                      }} catch (_: SecurityException) {{
+                          // Ringer restoration above has already been attempted.
+                      }} catch (_: IllegalArgumentException) {{
+                          // Ringer restoration above has already been attempted.
+                      }}
+                  }}
+
                   val ringerRestored = audio.ringerMode == originalRinger
-                  // Do not report success merely because policy access was revoked:
-                  // verify the actual DND filter before clearing the saved original state.
                   val filterRestored = Build.VERSION.SDK_INT < Build.VERSION_CODES.M ||
                       notificationManager.currentInterruptionFilter == originalFilter
                   return ringerRestored && filterRestored
               }}
-
               private fun scheduleRestoreRetry(context: Context, restoreAt: Long) {{
                   val manager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
                   val retryIntent = Intent(context, PrayerModeReceiver::class.java)
