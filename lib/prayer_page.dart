@@ -388,6 +388,92 @@ class _PrayerHomeSummaryState extends State<PrayerHomeSummary> {
   }
 }
 
+
+/// Compact next-prayer countdown shown in the Quran reader toolbar.
+class PrayerCountdownCompact extends StatefulWidget {
+  const PrayerCountdownCompact({super.key});
+  @override
+  State<PrayerCountdownCompact> createState() => _PrayerCountdownCompactState();
+}
+class _PrayerCountdownCompactState extends State<PrayerCountdownCompact> {
+  Coordinates? _coordinates;
+  String _methodKey = 'egyptian';
+  DateTime _now = DateTime.now();
+  Timer? _ticker;
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadSavedPrayerSettings();
+    prayerSettingsVersion.addListener(_loadSavedPrayerSettings);
+    _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) setState(() => _now = DateTime.now());
+    });
+  }
+
+  Future<void> _loadSavedPrayerSettings() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final lat = prefs.getDouble('prayer_latitude');
+      final lon = prefs.getDouble('prayer_longitude');
+      if (!mounted) return;
+      setState(() {
+        _coordinates = lat != null && lon != null ? Coordinates(lat, lon) : null;
+        _methodKey = prefs.getString('calculation_method') ?? 'egyptian';
+        _loading = false;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  @override
+  void dispose() {
+    _ticker?.cancel();
+    prayerSettingsVersion.removeListener(_loadSavedPrayerSettings);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = _coordinates;
+    if (_loading) {
+      return const Text('جارٍ حساب الصلاة القادمة', maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(fontSize: 10, color: Colors.black54));
+    }
+    if (c == null) {
+      return const Text('اضبط موقع مواقيت الصلاة', maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(fontSize: 10, color: Colors.black54));
+    }
+    final today = PrayerTimes.today(c, _parameters(_methodKey));
+    final prayers = <MapEntry<String, DateTime>>[
+      MapEntry('الفجر', today.fajr),
+      MapEntry('الظهر', today.dhuhr),
+      MapEntry('العصر', today.asr),
+      MapEntry('المغرب', today.maghrib),
+      MapEntry('العشاء', today.isha),
+    ];
+    MapEntry<String, DateTime>? next;
+    for (final item in prayers) {
+      if (item.value.isAfter(_now)) { next = item; break; }
+    }
+    next ??= MapEntry('الفجر', _getTime(
+      c, DateTime(_now.year, _now.month, _now.day + 1), Prayer.fajr, _methodKey));
+    final remaining = next.value.difference(_now);
+    final hours = remaining.inHours.toString().padLeft(2, '0');
+    final minutes = (remaining.inMinutes % 60).toString().padLeft(2, '0');
+    final seconds = (remaining.inSeconds % 60).toString().padLeft(2, '0');
+    return Text(
+      'متبقي على ${next.key}  $hours:$minutes:$seconds',
+      maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center,
+      style: const TextStyle(fontSize: 10, color: Colors.black54, fontWeight: FontWeight.w600),
+    );
+  }
+}
+
 class PrayerPage extends StatefulWidget {
   const PrayerPage({super.key});
   @override State<PrayerPage> createState() => _PrayerPageState();
