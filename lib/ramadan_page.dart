@@ -93,7 +93,7 @@ class _RamadanPageState extends State<RamadanPage> {
   @override Widget build(BuildContext context){
     if(loading)return const Center(child:CircularProgressIndicator());
     final t=times(selected),h=HijriDate.fromDate(selected.add(Duration(days:offset)));
-    final imsak=t.fajr?.subtract(const Duration(minutes:10));
+    final imsak=t.fajr.subtract(const Duration(minutes:10));
     final now=DateTime.now(),left=start.difference(DateTime(now.year,now.month,now.day)).inDays;
     return ListView(padding:const EdgeInsets.all(14),children:[
       Container(padding:const EdgeInsets.all(18),decoration:BoxDecoration(borderRadius:BorderRadius.circular(20),gradient:const LinearGradient(colors:[_rg,Color(0xFF2C211B)])),
