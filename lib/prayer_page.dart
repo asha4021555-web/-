@@ -246,7 +246,7 @@ Future<void> _syncPrayerTimesWidget(Coordinates coordinates, String methodKey) a
 Future<void> _scheduleAlerts(Coordinates c, Map<String,int> iqamaDelays, String methodKey, String? selectedAudioPath, String? selectedIqamaAudioPath, double adhanVolume, double iqamaVolume, bool autoVibrate, int vibrateBefore, int vibrateAfter) async {
   await _initAlerts();
   // Cancel only this app's prayer reminder IDs; keep the weekly Friday reminder (9001).
-  for (var id = 1; id <= 105; id++) {
+  for (var id = 1; id <= 615; id++) {
     await _notifier.cancel(id);
   }
   const details = NotificationDetails(android: AndroidNotificationDetails(
