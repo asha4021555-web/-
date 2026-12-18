@@ -909,8 +909,9 @@ jobs:
                       return false
                   }}
                   val ringerRestored = audio.ringerMode == originalRinger
+                  // Do not report success merely because policy access was revoked:
+                  // verify the actual DND filter before clearing the saved original state.
                   val filterRestored = Build.VERSION.SDK_INT < Build.VERSION_CODES.M ||
-                      !notificationManager.isNotificationPolicyAccessGranted ||
                       notificationManager.currentInterruptionFilter == originalFilter
                   return ringerRestored && filterRestored
               }}
