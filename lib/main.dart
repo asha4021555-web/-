@@ -34,6 +34,7 @@ Future<void> main() async {
   );
   runApp(const NoorApp());
   unawaited(_loadStartupSettings());
+  unawaited(scheduleFridayReminder());
 }
 
 Future<void> _loadStartupSettings() async {
