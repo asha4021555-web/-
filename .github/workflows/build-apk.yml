@@ -65,12 +65,12 @@ jobs:
               else:
                   repository = 'maven { url "' + mirror + '" }'
 
-              pattern = re.compile(r'(repositories\\s*\\{)(.*?)(\\n\\s*\\})', re.S)
+              pattern = re.compile(r'(repositories\s*\{)(.*?)(\n\s*\})', re.S)
               def add_mirror(match):
                   block = match.group(0)
                   if mirror in block:
                       return block
-                  return match.group(1) + '\\n        ' + repository + match.group(2) + match.group(3)
+                  return match.group(1) + '\n        ' + repository + match.group(2) + match.group(3)
 
               updated, count = pattern.subn(add_mirror, content)
               if count == 0:
