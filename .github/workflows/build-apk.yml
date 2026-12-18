@@ -48,28 +48,35 @@ jobs:
           PY
 
 
-      - name: Configure Maven Central mirror to avoid rate limits
+      - name: Configure Maven Central mirror for every Gradle settings build
         run: |
           python3 - <<'PY'
           import re
           from pathlib import Path
 
-          candidates = [Path('android/settings.gradle.kts'), Path('android/settings.gradle')]
-          settings = next((p for p in candidates if p.exists()), None)
-          if settings is None:
-              raise SystemExit('Android settings.gradle was not generated')
-          content = settings.read_text()
           mirror = 'https://maven-central.storage-download.googleapis.com/maven2'
-          if mirror not in content:
+          files = list(Path('android').rglob('settings.gradle.kts')) + list(Path('android').rglob('settings.gradle'))
+          if not files:
+              raise SystemExit('No Android Gradle settings files were generated')
+          for settings in files:
+              content = settings.read_text()
               if settings.suffix == '.kts':
                   repository = 'maven { url = uri("' + mirror + '") }'
               else:
                   repository = 'maven { url "' + mirror + '" }'
-              content, count = re.subn(r'(repositories\s*\{)', r'\1\n        ' + repository, content)
+
+              pattern = re.compile(r'(repositories\\s*\\{)(.*?)(\\n\\s*\\})', re.S)
+              def add_mirror(match):
+                  block = match.group(0)
+                  if mirror in block:
+                      return block
+                  return match.group(1) + '\\n        ' + repository + match.group(2) + match.group(3)
+
+              updated, count = pattern.subn(add_mirror, content)
               if count == 0:
-                  raise SystemExit('Could not insert Maven mirror into Android repositories')
-              settings.write_text(content)
-          print('Maven Central mirror configured.')
+                  raise SystemExit(f'No repositories block found in {settings}')
+              settings.write_text(updated)
+              print(f'Configured Maven mirror in {settings} ({count} repository blocks).')
           PY
 
       - name: Add Android home screen widgets
